@@ -51,4 +51,16 @@
 
     <!-- Detail -->
     <string name="detail_title">Invoice</string>
+    <string name="detail_status">Status</string>
+    <string name="detail_client">Client</string>
+    <string name="detail_amount">Amount</string>
+    <string name="detail_due_date">Due date</string>
+    <string name="detail_paid_on">Paid on</string>
+    <string name="action_edit_invoice">Edit invoice</string>
+    <string name="action_mark_paid">Mark paid</string>
+    <string name="action_marking_paid">Marking paid…</string>
+    <string name="action_back_to_invoices">Back to invoices</string>
+    <string name="mark_paid_title">Mark %1$s as paid?</string>
+    <string name="mark_paid_message">Today is recorded as the payment date. This can\'t be undone.</string>
+    <string name="mark_paid_failed">Couldn\'t mark this invoice paid. Nothing changed, so you can try again.</string>
 </resources>

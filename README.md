@@ -3,7 +3,10 @@
 A native Android portfolio demo: create, edit, and mark fictional invoices as paid, fully offline.
 Kotlin, Jetpack Compose, Room, single app module. One currency (PHP), one fictional business.
 
-> **Status:** work in progress. Slice 0 (project scaffold) builds. The invoice features are not implemented yet.
+> **Status:** work in progress. The three screens work: invoice list, shared add/edit form, and
+> detail with Mark Paid. 70 local tests pass (JVM + Robolectric). Not yet done: the debug-only
+> sample data, the README walkthrough, and checks on a real device (airplane-mode run,
+> `connectedDebugAndroidTest`), which have not been run.
 
 ## Requirements
 

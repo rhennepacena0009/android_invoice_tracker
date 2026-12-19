@@ -2,7 +2,9 @@ package io.github.rhennepacena0009.invoicetracker.ui.format
 
 import java.math.BigDecimal
 import java.text.NumberFormat
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -19,3 +21,7 @@ fun formatPesos(centavos: Long): String = pesoFormat.get()!!.format(BigDecimal.v
 /** A calendar date in the device's own language and order, e.g. "Jan 15, 2027". */
 fun formatDate(date: LocalDate, locale: Locale = Locale.getDefault()): String =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(date)
+
+/** The calendar day a payment was recorded, in the device's time zone. */
+fun paidOnDate(paidAt: Instant, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
+    paidAt.atZone(zone).toLocalDate()
