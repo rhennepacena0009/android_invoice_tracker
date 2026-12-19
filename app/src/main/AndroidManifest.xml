@@ -3,7 +3,13 @@
 
     <!-- No permissions: v1 is fully offline. -->
 
+    <!-- Backup: the invoice database must not leave the device. allowBackup=false alone does not
+         stop device-to-device transfer on Android 12+, so the extraction rules exclude it too. -->
     <application
+        android:name=".InvoiceTrackerApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"

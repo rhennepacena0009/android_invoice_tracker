@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -35,6 +37,16 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        // Robolectric runs Room against real SQLite on the JVM, so DAO tests need no device.
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+room {
+    // Exported schemas are checked into Git so future migrations can be tested against v1.
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
@@ -45,7 +57,12 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
