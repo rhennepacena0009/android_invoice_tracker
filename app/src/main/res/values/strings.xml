@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Invoice Tracker</string>
+    <string name="invoice_list_title">Invoices</string>
+    <string name="invoice_list_empty">No invoices yet</string>
+</resources>

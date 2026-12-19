@@ -1,0 +1,22 @@
+# Gradle / build output
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local machine config (SDK path, signing) — never commit
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# Android Studio
+.idea/
+*.iml
+.navigation/
+
+# macOS (this repo lives on an exFAT drive, so macOS writes ._* metadata files)
+.DS_Store
+._*
