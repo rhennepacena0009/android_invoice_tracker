@@ -3,6 +3,7 @@ package io.github.rhennepacena0009.invoicetracker.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceDatabase
 import io.github.rhennepacena0009.invoicetracker.data.repository.MarkPaidResult
 import io.github.rhennepacena0009.invoicetracker.data.repository.RoomInvoiceRepository
@@ -17,14 +18,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(AndroidJUnit4::class)
 class RoomInvoiceRepositoryTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -44,7 +44,7 @@ class RoomInvoiceRepositoryTest {
     fun tearDown() = db.close()
 
     @Test
-    fun `create stores a normalized, unpaid invoice`() = runTest {
+    fun createStoresANormalizedUnpaidInvoice() = runTest {
         val result = repository.create(input(number = "  inv-001 ", client = "  Sample Studio "))
 
         val id = (result as SaveResult.Saved).id
@@ -57,7 +57,7 @@ class RoomInvoiceRepositoryTest {
     }
 
     @Test
-    fun `create with an equivalent normalized number is a duplicate and changes nothing`() = runTest {
+    fun createWithAnEquivalentNormalizedNumberIsADuplicateAndChangesNothing() = runTest {
         val first = repository.create(input(number = "INV-001", client = "Sample Studio")) as SaveResult.Saved
 
         val second = repository.create(input(number = " inv-001", client = "Other Client"))
@@ -68,7 +68,7 @@ class RoomInvoiceRepositoryTest {
     }
 
     @Test
-    fun `editing to another invoice's number is a duplicate and leaves both unchanged`() = runTest {
+    fun editingToAnotherInvoicesNumberIsADuplicateAndLeavesBothUnchanged() = runTest {
         repository.create(input(number = "INV-001"))
         val second = repository.create(input(number = "INV-002", client = "Second")) as SaveResult.Saved
 
@@ -81,7 +81,7 @@ class RoomInvoiceRepositoryTest {
     }
 
     @Test
-    fun `editing keeps its own number without counting as a duplicate`() = runTest {
+    fun editingKeepsItsOwnNumberWithoutCountingAsADuplicate() = runTest {
         val saved = repository.create(input(number = "INV-001")) as SaveResult.Saved
 
         val result = repository.update(saved.id, input(number = "inv-001", amount = 275_000))
@@ -91,12 +91,12 @@ class RoomInvoiceRepositoryTest {
     }
 
     @Test
-    fun `updating a missing invoice reports not found`() = runTest {
+    fun updatingAMissingInvoiceReportsNotFound() = runTest {
         assertEquals(SaveResult.NotFound, repository.update(99, input()))
     }
 
     @Test
-    fun `mark paid records once and a repeat keeps the original time`() = runTest {
+    fun markPaidRecordsOnceAndARepeatKeepsTheOriginalTime() = runTest {
         val id = (repository.create(input()) as SaveResult.Saved).id
         val firstPaymentTime = clock.instant()
 
@@ -108,12 +108,12 @@ class RoomInvoiceRepositoryTest {
     }
 
     @Test
-    fun `mark paid on a missing invoice reports not found`() = runTest {
+    fun markPaidOnAMissingInvoiceReportsNotFound() = runTest {
         assertEquals(MarkPaidResult.NotFound, repository.markPaid(404))
     }
 
     @Test
-    fun `saving a draft opened before payment keeps the payment`() = runTest {
+    fun savingADraftOpenedBeforePaymentKeepsThePayment() = runTest {
         val id = (repository.create(input(amount = 250_000)) as SaveResult.Saved).id
         val draft = repository.getInvoice(id)!! // editor opens with the unpaid record
         repository.markPaid(id) // payment recorded while the draft is open
@@ -126,7 +126,7 @@ class RoomInvoiceRepositoryTest {
     }
 
     @Test
-    fun `invoices survive closing and reopening the database file`() = runTest {
+    fun invoicesSurviveClosingAndReopeningTheDatabaseFile() = runTest {
         val name = "persistence-test.db"
         context.deleteDatabase(name)
         val firstOpen = Room.databaseBuilder(context, InvoiceDatabase::class.java, name).build()

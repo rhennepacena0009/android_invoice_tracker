@@ -15,6 +15,17 @@
     <string name="invoice_list_empty_hint">Tap New invoice to create your first one.</string>
     <string name="invoice_list_error">Couldn\'t load invoices.</string>
     <string name="action_new_invoice">New invoice</string>
+    <string name="action_more_options">More options</string>
+
+    <!-- Sample data: only offered in debug and benchmark builds -->
+    <string name="action_add_sample_data">Add 1,000 sample invoices</string>
+    <string name="sample_data_adding">Adding sample invoices…</string>
+    <plurals name="sample_data_added">
+        <item quantity="one">Added %1$d sample invoice.</item>
+        <item quantity="other">Added %1$d sample invoices.</item>
+    </plurals>
+    <string name="sample_data_already_added">Sample invoices are already added.</string>
+    <string name="sample_data_failed">Couldn\'t add sample invoices.</string>
 
     <!-- Shared: loading a single invoice -->
     <string name="invoice_not_found">This invoice isn\'t available.</string>

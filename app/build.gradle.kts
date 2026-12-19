@@ -20,6 +20,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Device tests share the debug app's package: wipe its data before each test so they
+        // never see (or leave behind) invoices from manual use.
+        testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
 
     buildTypes {
@@ -28,6 +31,24 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // Release-like (minified, not debuggable) but profileable and debug-signed, for performance
+        // spot checks with sample data. Never distributed.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+        }
+    }
+
+    sourceSets {
+        // The sample-data generator exists only in debug and benchmark builds;
+        // release gets a stub from src/release that offers nothing.
+        getByName("debug").kotlin.directories.add("src/seed/java")
+        getByName("benchmark").kotlin.directories.add("src/seed/java")
+        // Room and end-to-end tests run both on the JVM (Robolectric) and on a device.
+        getByName("test").kotlin.directories.add("src/sharedTest/java")
+        getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
     }
 
     compileOptions {
@@ -42,6 +63,8 @@ android {
     testOptions {
         // Robolectric runs Room against real SQLite on the JVM, so DAO tests need no device.
         unitTests.isIncludeAndroidResources = true
+        // Each device test runs in its own process, after clearPackageData.
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
     }
 }
 
@@ -72,4 +95,15 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.ext.junit)
+
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestUtil(libs.androidx.test.orchestrator)
+    androidTestUtil(libs.androidx.test.services)
 }

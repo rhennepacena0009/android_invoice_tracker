@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceDao
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceDatabase
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceEntity
@@ -15,9 +16,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(AndroidJUnit4::class)
 class InvoiceDaoTest {
 
     private lateinit var db: InvoiceDatabase
@@ -36,7 +36,7 @@ class InvoiceDaoTest {
     fun tearDown() = db.close()
 
     @Test
-    fun `insert with an existing invoice number fails and leaves the first invoice untouched`() = runTest {
+    fun insertWithAnExistingInvoiceNumberFailsAndLeavesTheFirstInvoiceUntouched() = runTest {
         val firstId = dao.insert(invoice(number = "INV-001", client = "Sample Studio", amount = 250_000))
 
         val error = try {
@@ -55,7 +55,7 @@ class InvoiceDaoTest {
     }
 
     @Test
-    fun `mark paid twice keeps the first timestamp`() = runTest {
+    fun markPaidTwiceKeepsTheFirstTimestamp() = runTest {
         val id = dao.insert(invoice())
 
         assertEquals(1, dao.markPaid(id, nowMillis = 1_000))
@@ -65,7 +65,7 @@ class InvoiceDaoTest {
     }
 
     @Test
-    fun `updating details never changes the paid timestamp`() = runTest {
+    fun updatingDetailsNeverChangesThePaidTimestamp() = runTest {
         val id = dao.insert(invoice(amount = 250_000))
         dao.markPaid(id, nowMillis = 1_000)
 
@@ -78,12 +78,12 @@ class InvoiceDaoTest {
     }
 
     @Test
-    fun `updating a missing invoice changes no rows`() = runTest {
+    fun updatingAMissingInvoiceChangesNoRows() = runTest {
         assertEquals(0, dao.updateDetails(42, "INV-042", "Nobody", 100, 20_000))
     }
 
     @Test
-    fun `list is ordered by due date then id and reports paid state`() = runTest {
+    fun listIsOrderedByDueDateThenIdAndReportsPaidState() = runTest {
         val late = dao.insert(invoice(number = "INV-003", dueDateEpochDay = 20_010))
         val earlyA = dao.insert(invoice(number = "INV-001", dueDateEpochDay = 20_000))
         val earlyB = dao.insert(invoice(number = "INV-002", dueDateEpochDay = 20_000))

@@ -8,6 +8,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.fillMaxWidth
+import io.github.rhennepacena0009.invoicetracker.sampledata.SampleDataResult
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -44,8 +60,10 @@ fun InvoiceListRoute(
     viewModel: InvoiceListViewModel = viewModel(factory = InvoiceListViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val sampleData by viewModel.sampleData.collectAsStateWithLifecycle()
     InvoiceListScreen(
         state = state,
+        sampleData = sampleData,
         onEvent = viewModel::onEvent,
         onNewInvoice = onNewInvoice,
         onInvoiceClick = onInvoiceClick,
@@ -60,10 +78,33 @@ fun InvoiceListScreen(
     onNewInvoice: () -> Unit,
     onInvoiceClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    sampleData: SampleDataStatus = SampleDataStatus.Unavailable,
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    SampleDataMessages(sampleData, snackbarHostState, onShown = { onEvent(InvoiceListEvent.SampleDataMessageShown) })
+
     Scaffold(
         modifier = modifier,
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.invoice_list_title)) }) },
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.invoice_list_title)) },
+                    actions = {
+                        if (sampleData != SampleDataStatus.Unavailable) {
+                            SampleDataMenu(
+                                enabled = sampleData != SampleDataStatus.Adding,
+                                onAdd = { onEvent(InvoiceListEvent.AddSampleDataClicked) },
+                            )
+                        }
+                    },
+                )
+                if (sampleData == SampleDataStatus.Adding) {
+                    val adding = stringResource(R.string.sample_data_adding)
+                    LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = adding })
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onNewInvoice,
@@ -88,6 +129,45 @@ fun InvoiceListScreen(
                 )
                 is InvoiceListUiState.Content -> InvoiceList(state.invoices, onInvoiceClick)
             }
+        }
+    }
+}
+
+/** Debug and benchmark builds only: an overflow menu with the sample data action. */
+@Composable
+private fun SampleDataMenu(enabled: Boolean, onAdd: () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    IconButton(onClick = { expanded = true }) {
+        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.action_more_options))
+    }
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.action_add_sample_data)) },
+            enabled = enabled,
+            onClick = {
+                expanded = false
+                onAdd()
+            },
+        )
+    }
+}
+
+@Composable
+private fun SampleDataMessages(status: SampleDataStatus, hostState: SnackbarHostState, onShown: () -> Unit) {
+    val resources = LocalResources.current
+    val message = when (status) {
+        is SampleDataStatus.Finished -> when (val result = status.result) {
+            is SampleDataResult.Added ->
+                resources.getQuantityString(R.plurals.sample_data_added, result.count, result.count)
+            SampleDataResult.AlreadyAdded -> resources.getString(R.string.sample_data_already_added)
+        }
+        SampleDataStatus.Failed -> resources.getString(R.string.sample_data_failed)
+        else -> null
+    }
+    LaunchedEffect(message) {
+        if (message != null) {
+            hostState.showSnackbar(message)
+            onShown()
         }
     }
 }
