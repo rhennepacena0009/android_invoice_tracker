@@ -11,18 +11,21 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import io.github.rhennepacena0009.invoicetracker.R
 
+/** Pass a null [onBack] when there is nowhere to go back to, as in a side-by-side pane. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackTopAppBar(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     TopAppBar(
         title = { Text(title) },
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
+                }
             }
         },
         actions = actions,

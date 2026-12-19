@@ -4,47 +4,49 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.layout.fillMaxWidth
-import io.github.rhennepacena0009.invoicetracker.sampledata.SampleDataResult
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rhennepacena0009.invoicetracker.R
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceSummary
+import io.github.rhennepacena0009.invoicetracker.sampledata.SampleDataResult
 import io.github.rhennepacena0009.invoicetracker.ui.common.CenteredContent
 import io.github.rhennepacena0009.invoicetracker.ui.common.PaymentStatusLabel
 import io.github.rhennepacena0009.invoicetracker.ui.common.StatusMessage
@@ -57,6 +59,8 @@ import java.time.LocalDate
 fun InvoiceListRoute(
     onNewInvoice: () -> Unit,
     onInvoiceClick: (Long) -> Unit,
+    selectedInvoiceId: Long? = null,
+    listState: LazyListState = rememberLazyListState(),
     viewModel: InvoiceListViewModel = viewModel(factory = InvoiceListViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -67,6 +71,8 @@ fun InvoiceListRoute(
         onEvent = viewModel::onEvent,
         onNewInvoice = onNewInvoice,
         onInvoiceClick = onInvoiceClick,
+        selectedInvoiceId = selectedInvoiceId,
+        listState = listState,
     )
 }
 
@@ -79,6 +85,8 @@ fun InvoiceListScreen(
     onInvoiceClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
     sampleData: SampleDataStatus = SampleDataStatus.Unavailable,
+    selectedInvoiceId: Long? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     SampleDataMessages(sampleData, snackbarHostState, onShown = { onEvent(InvoiceListEvent.SampleDataMessageShown) })
@@ -127,7 +135,7 @@ fun InvoiceListScreen(
                     onAction = { onEvent(InvoiceListEvent.RetryClicked) },
                     modifier = Modifier.align(Alignment.Center),
                 )
-                is InvoiceListUiState.Content -> InvoiceList(state.invoices, onInvoiceClick)
+                is InvoiceListUiState.Content -> InvoiceList(state.invoices, selectedInvoiceId, listState, onInvoiceClick)
             }
         }
     }
@@ -173,19 +181,25 @@ private fun SampleDataMessages(status: SampleDataStatus, hostState: SnackbarHost
 }
 
 @Composable
-private fun InvoiceList(invoices: List<InvoiceSummary>, onInvoiceClick: (Long) -> Unit) {
+private fun InvoiceList(
+    invoices: List<InvoiceSummary>,
+    selectedInvoiceId: Long?,
+    listState: LazyListState,
+    onInvoiceClick: (Long) -> Unit,
+) {
     // Bottom padding keeps the last row clear of the floating action button.
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
         items(invoices, key = { it.id }, contentType = { "invoice" }) { invoice ->
-            InvoiceRow(invoice, onClick = { onInvoiceClick(invoice.id) })
+            InvoiceRow(invoice, selected = invoice.id == selectedInvoiceId, onClick = { onInvoiceClick(invoice.id) })
             HorizontalDivider()
         }
     }
 }
 
 @Composable
-private fun InvoiceRow(invoice: InvoiceSummary, onClick: () -> Unit) {
+private fun InvoiceRow(invoice: InvoiceSummary, selected: Boolean, onClick: () -> Unit) {
     ListItem(
+        selected = selected,
         onClick = onClick,
         overlineContent = { Text(invoice.invoiceNumber) },
         supportingContent = { Text(stringResource(R.string.invoice_due_on, formatDate(invoice.dueDate))) },

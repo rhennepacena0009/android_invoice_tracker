@@ -49,7 +49,7 @@ import java.time.LocalDate
 fun InvoiceDetailRoute(
     invoiceId: Long,
     onEdit: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     viewModel: InvoiceDetailViewModel = viewModel(factory = InvoiceDetailViewModel.factory(invoiceId)),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -61,7 +61,7 @@ fun InvoiceDetailScreen(
     state: InvoiceDetailUiState,
     onEvent: (InvoiceDetailEvent) -> Unit,
     onEdit: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val content = state.content
@@ -89,8 +89,8 @@ fun InvoiceDetailScreen(
                 DetailContent.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 DetailContent.NotFound -> StatusMessage(
                     title = stringResource(R.string.invoice_not_found),
-                    actionLabel = stringResource(R.string.action_back_to_invoices),
-                    onAction = onBack,
+                    actionLabel = if (onBack != null) stringResource(R.string.action_back_to_invoices) else null,
+                    onAction = { onBack?.invoke() },
                     modifier = Modifier.align(Alignment.Center),
                 )
                 DetailContent.Failed -> StatusMessage(

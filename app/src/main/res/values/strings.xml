@@ -62,6 +62,7 @@
 
     <!-- Detail -->
     <string name="detail_title">Invoice</string>
+    <string name="detail_placeholder">Select an invoice to see its details.</string>
     <string name="detail_status">Status</string>
     <string name="detail_client">Client</string>
     <string name="detail_amount">Amount</string>
