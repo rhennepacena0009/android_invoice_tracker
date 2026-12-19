@@ -1,6 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Invoice Tracker</string>
+
+    <!-- Shared -->
+    <string name="action_back">Back</string>
+    <string name="action_retry">Retry</string>
+    <string name="status_paid">Paid</string>
+    <string name="status_unpaid">Unpaid</string>
+    <string name="invoice_due_on">Due %1$s</string>
+
+    <!-- Invoice list -->
     <string name="invoice_list_title">Invoices</string>
     <string name="invoice_list_empty">No invoices yet</string>
+    <string name="invoice_list_empty_hint">Tap New invoice to create your first one.</string>
+    <string name="invoice_list_error">Couldn\'t load invoices.</string>
+    <string name="action_new_invoice">New invoice</string>
+
+    <!-- Editor -->
+    <string name="editor_title_new">New invoice</string>
+    <string name="editor_title_edit">Edit invoice</string>
+
+    <!-- Detail -->
+    <string name="detail_title">Invoice</string>
 </resources>
