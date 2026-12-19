@@ -1,30 +1,303 @@
 package io.github.rhennepacena0009.invoicetracker.ui.editor
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rhennepacena0009.invoicetracker.R
+import io.github.rhennepacena0009.invoicetracker.model.AmountError
+import io.github.rhennepacena0009.invoicetracker.model.ClientNameError
+import io.github.rhennepacena0009.invoicetracker.model.DueDateError
+import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormErrors
+import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormFields
+import io.github.rhennepacena0009.invoicetracker.model.InvoiceNumberError
 import io.github.rhennepacena0009.invoicetracker.ui.common.BackTopAppBar
+import io.github.rhennepacena0009.invoicetracker.ui.common.CenteredContent
+import io.github.rhennepacena0009.invoicetracker.ui.common.StatusMessage
+import io.github.rhennepacena0009.invoicetracker.ui.format.formatDate
+import io.github.rhennepacena0009.invoicetracker.ui.theme.InvoiceTrackerTheme
+import java.time.LocalDate
 
-/** Slice 2 placeholder so navigation can be exercised; the real form arrives in slice 3. */
 @Composable
-fun InvoiceEditorRoute(invoiceId: Long?, onDone: () -> Unit) {
+fun InvoiceEditorRoute(
+    invoiceId: Long?,
+    onDone: () -> Unit,
+    viewModel: InvoiceEditorViewModel = viewModel(factory = InvoiceEditorViewModel.factory(invoiceId)),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(state.isFinished) {
+        if (state.isFinished) onDone()
+    }
+    InvoiceEditorScreen(state = state, onEvent = viewModel::onEvent)
+}
+
+@Composable
+fun InvoiceEditorScreen(
+    state: InvoiceEditorUiState,
+    onEvent: (InvoiceEditorEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Only intercept system Back when there is something to lose; otherwise predictive back works as usual.
+    BackHandler(enabled = (state.hasUnsavedChanges || state.isSaving) && !state.isFinished) {
+        onEvent(InvoiceEditorEvent.BackClicked)
+    }
+
     Scaffold(
+        modifier = modifier,
         topBar = {
             BackTopAppBar(
-                title = stringResource(if (invoiceId == null) R.string.editor_title_new else R.string.editor_title_edit),
-                onBack = onDone,
+                title = stringResource(if (state.isEditing) R.string.editor_title_edit else R.string.editor_title_new),
+                onBack = { onEvent(InvoiceEditorEvent.BackClicked) },
             )
         },
     ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-            Text("Editor for invoice id=$invoiceId")
+        CenteredContent(Modifier.padding(innerPadding)) {
+            when (state.loadState) {
+                EditorLoadState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                EditorLoadState.NotFound -> StatusMessage(
+                    title = stringResource(R.string.invoice_not_found),
+                    actionLabel = stringResource(R.string.action_back),
+                    onAction = { onEvent(InvoiceEditorEvent.BackClicked) },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                EditorLoadState.Failed -> StatusMessage(
+                    title = stringResource(R.string.invoice_load_error),
+                    actionLabel = stringResource(R.string.action_retry),
+                    onAction = { onEvent(InvoiceEditorEvent.RetryLoadClicked) },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                EditorLoadState.Ready -> InvoiceForm(state, onEvent)
+            }
         }
+    }
+
+    if (state.showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { onEvent(InvoiceEditorEvent.DiscardDismissed) },
+            title = { Text(stringResource(R.string.discard_title)) },
+            text = { Text(stringResource(R.string.discard_message)) },
+            confirmButton = {
+                TextButton(onClick = { onEvent(InvoiceEditorEvent.DiscardConfirmed) }) {
+                    Text(stringResource(R.string.action_discard))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onEvent(InvoiceEditorEvent.DiscardDismissed) }) {
+                    Text(stringResource(R.string.action_keep_editing))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun InvoiceForm(state: InvoiceEditorUiState, onEvent: (InvoiceEditorEvent) -> Unit) {
+    val fields = state.fields
+    val errors = state.errors
+    val enabled = !state.isSaving
+
+    Column(
+        modifier = Modifier
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = fields.invoiceNumber,
+            onValueChange = { onEvent(InvoiceEditorEvent.InvoiceNumberChanged(it)) },
+            label = { Text(stringResource(R.string.field_invoice_number)) },
+            isError = errors.invoiceNumber != null,
+            supportingText = errors.invoiceNumber?.let { { Text(stringResource(it.messageRes())) } },
+            singleLine = true,
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = fields.clientName,
+            onValueChange = { onEvent(InvoiceEditorEvent.ClientNameChanged(it)) },
+            label = { Text(stringResource(R.string.field_client_name)) },
+            isError = errors.clientName != null,
+            supportingText = errors.clientName?.let { { Text(stringResource(it.messageRes())) } },
+            singleLine = true,
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = fields.amount,
+            onValueChange = { onEvent(InvoiceEditorEvent.AmountChanged(it)) },
+            label = { Text(stringResource(R.string.field_amount)) },
+            prefix = { Text(stringResource(R.string.peso_sign)) },
+            isError = errors.amount != null,
+            supportingText = {
+                Text(stringResource(errors.amount?.messageRes() ?: R.string.field_amount_hint))
+            },
+            singleLine = true,
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        DueDateField(
+            dueDate = fields.dueDate,
+            error = errors.dueDate,
+            enabled = enabled,
+            onDateSelected = { onEvent(InvoiceEditorEvent.DueDateSelected(it)) },
+        )
+
+        if (state.saveFailed) {
+            Text(
+                text = stringResource(R.string.save_failed),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = { onEvent(InvoiceEditorEvent.BackClicked) }, enabled = enabled) {
+                Text(stringResource(R.string.action_cancel))
+            }
+            Button(onClick = { onEvent(InvoiceEditorEvent.SaveClicked) }, enabled = enabled) {
+                if (state.isSaving) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(stringResource(R.string.action_saving), Modifier.padding(start = 8.dp))
+                } else {
+                    Text(stringResource(R.string.action_save))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DueDateField(
+    dueDate: LocalDate?,
+    error: DueDateError?,
+    enabled: Boolean,
+    onDateSelected: (LocalDate) -> Unit,
+) {
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+
+    // A read-only field that opens the picker when tapped; the calendar button covers keyboard and TalkBack users.
+    val interactionSource = remember { MutableInteractionSource() }
+    LaunchedEffect(interactionSource, enabled) {
+        interactionSource.interactions.collect { if (enabled && it is PressInteraction.Release) showPicker = true }
+    }
+    OutlinedTextField(
+        value = dueDate?.let { formatDate(it) }.orEmpty(),
+        onValueChange = {},
+        readOnly = true,
+        label = { Text(stringResource(R.string.field_due_date)) },
+        isError = error != null,
+        supportingText = error?.let { { Text(stringResource(R.string.error_due_date_required)) } },
+        trailingIcon = {
+            IconButton(onClick = { showPicker = true }, enabled = enabled) {
+                Icon(painterResource(R.drawable.ic_calendar), contentDescription = stringResource(R.string.action_choose_due_date))
+            }
+        },
+        enabled = enabled,
+        interactionSource = interactionSource,
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+
+    if (showPicker) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = dueDate?.toPickerMillis())
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { onDateSelected(pickerMillisToDate(it)) }
+                        showPicker = false
+                    },
+                    enabled = pickerState.selectedDateMillis != null,
+                ) { Text(stringResource(R.string.action_ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
+
+private fun InvoiceNumberError.messageRes() = when (this) {
+    InvoiceNumberError.Required -> R.string.error_invoice_number_required
+    InvoiceNumberError.Duplicate -> R.string.error_invoice_number_duplicate
+}
+
+private fun ClientNameError.messageRes() = when (this) {
+    ClientNameError.Required -> R.string.error_client_name_required
+}
+
+private fun AmountError.messageRes() = when (this) {
+    AmountError.Required -> R.string.error_amount_required
+    AmountError.InvalidFormat -> R.string.error_amount_format
+    AmountError.TooManyDecimals -> R.string.error_amount_decimals
+    AmountError.NotPositive -> R.string.error_amount_positive
+    AmountError.TooLarge -> R.string.error_amount_too_large
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun InvoiceEditorPreview() {
+    InvoiceTrackerTheme(dynamicColor = false) {
+        InvoiceEditorScreen(
+            state = InvoiceEditorUiState(
+                isEditing = false,
+                fields = InvoiceFormFields("INV-001", "Sample Studio", "2500.001", LocalDate.of(2027, 1, 15)),
+                errors = InvoiceFormErrors(amount = AmountError.TooManyDecimals),
+            ),
+            onEvent = {},
+        )
     }
 }

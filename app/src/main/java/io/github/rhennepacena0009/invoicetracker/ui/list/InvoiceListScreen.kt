@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -24,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,6 +31,7 @@ import io.github.rhennepacena0009.invoicetracker.R
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceSummary
 import io.github.rhennepacena0009.invoicetracker.ui.common.CenteredContent
 import io.github.rhennepacena0009.invoicetracker.ui.common.PaymentStatusLabel
+import io.github.rhennepacena0009.invoicetracker.ui.common.StatusMessage
 import io.github.rhennepacena0009.invoicetracker.ui.format.formatDate
 import io.github.rhennepacena0009.invoicetracker.ui.format.formatPesos
 import io.github.rhennepacena0009.invoicetracker.ui.theme.InvoiceTrackerTheme
@@ -76,20 +75,16 @@ fun InvoiceListScreen(
         CenteredContent(Modifier.padding(innerPadding)) {
             when (state) {
                 InvoiceListUiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                InvoiceListUiState.Empty -> Message(
+                InvoiceListUiState.Empty -> StatusMessage(
                     title = stringResource(R.string.invoice_list_empty),
                     body = stringResource(R.string.invoice_list_empty_hint),
                     modifier = Modifier.align(Alignment.Center),
                 )
-                InvoiceListUiState.Error -> Message(
+                InvoiceListUiState.Error -> StatusMessage(
                     title = stringResource(R.string.invoice_list_error),
-                    body = null,
+                    actionLabel = stringResource(R.string.action_retry),
+                    onAction = { onEvent(InvoiceListEvent.RetryClicked) },
                     modifier = Modifier.align(Alignment.Center),
-                    action = {
-                        Button(onClick = { onEvent(InvoiceListEvent.RetryClicked) }) {
-                            Text(stringResource(R.string.action_retry))
-                        }
-                    },
                 )
                 is InvoiceListUiState.Content -> InvoiceList(state.invoices, onInvoiceClick)
             }
@@ -122,26 +117,6 @@ private fun InvoiceRow(invoice: InvoiceSummary, onClick: () -> Unit) {
         },
     ) {
         Text(invoice.clientName)
-    }
-}
-
-@Composable
-private fun Message(
-    title: String,
-    body: String?,
-    modifier: Modifier = Modifier,
-    action: (@Composable () -> Unit)? = null,
-) {
-    Column(
-        modifier = modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        if (body != null) {
-            Text(body, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-        }
-        action?.invoke()
     }
 }
 
