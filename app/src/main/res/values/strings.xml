@@ -9,6 +9,7 @@
     <string name="status_unpaid">Unpaid</string>
     <string name="status_overdue">Overdue</string>
     <string name="status_partially_paid">Partly paid</string>
+    <string name="status_void">Void</string>
     <string name="invoice_due_on">Due %1$s</string>
 
     <!-- Invoice list -->
@@ -86,7 +87,7 @@
     <string name="action_ok">OK</string>
     <string name="save_failed">Couldn\'t save. Your entries are kept, so you can try Save again.</string>
     <string name="invoice_locked_read_only">This invoice has a recorded payment, so it can’t be edited</string>
-    <string name="save_rejected_locked">Your changes weren\'t saved. A payment was recorded while you were editing, so this invoice can no longer be changed.</string>
+    <string name="save_rejected_locked">Your changes weren\'t saved. While you were editing, a payment was recorded or the invoice was voided, so it can no longer be changed.</string>
     <string name="error_invoice_number_required">Enter an invoice number.</string>
     <string name="error_invoice_number_duplicate">Another invoice already uses this number.</string>
     <string name="error_client_name_required">Enter the client\'s name.</string>
@@ -125,4 +126,88 @@
     <string name="record_payment_hint">Up to %1$s is still owed.</string>
     <string name="error_payment_exceeds_balance">Enter at most %1$s, the balance still owed.</string>
     <string name="payment_failed">Couldn\'t record the payment. Try again; it won\'t be recorded twice.</string>
+
+    <!-- Payment details (v1.2) -->
+    <string name="payment_method_label">Paid by (optional)</string>
+    <string name="payment_method_cash">Cash</string>
+    <string name="payment_method_gcash">GCash</string>
+    <string name="payment_method_maya">Maya</string>
+    <string name="payment_method_bank">Bank transfer</string>
+    <string name="payment_method_cheque">Cheque</string>
+    <string name="payment_method_other">Other</string>
+    <string name="field_payment_reference">Reference no. (optional)</string>
+    <string name="field_payment_note">Note (optional)</string>
+
+    <!-- Reversing a payment -->
+    <string name="payment_reversed_detail">Reversed %1$s: %2$s</string>
+    <string name="action_reverse_payment">Reverse</string>
+    <string name="action_reverse_payment_described">Reverse the %1$s payment of %2$s</string>
+    <string name="reverse_payment_title">Reverse this payment?</string>
+    <string name="reverse_payment_message">Use this only for a payment entered by mistake. The %1$s recorded on %2$s stays in the history, marked reversed, and no longer counts as paid.</string>
+    <string name="action_reverse_payment_confirm">Reverse payment</string>
+    <string name="reverse_payment_failed">Couldn\'t reverse the payment. Try again; it won\'t be reversed twice.</string>
+    <string name="field_reason">Reason</string>
+    <string name="error_reason_required">Enter a reason.</string>
+
+    <!-- Voiding an invoice -->
+    <string name="action_void_invoice">Void invoice</string>
+    <string name="void_title">Void %1$s?</string>
+    <string name="void_message">A void invoice stays in your records under its number but no longer counts as owed. Voiding can\'t be undone.</string>
+    <string name="void_has_payments">%1$s has payments on it. Reverse them first, then void the invoice.</string>
+    <string name="void_failed">Couldn\'t void the invoice. Try again.</string>
+    <string name="action_close">Close</string>
+    <string name="detail_voided_on">Voided on</string>
+    <string name="detail_void_reason">Reason</string>
+    <string name="detail_void_note">This invoice is void. It no longer counts as owed and can\'t be edited.</string>
+    <string name="invoice_void_read_only">This invoice is void, so it can’t be edited</string>
+
+    <!-- Backup and restore -->
+    <string name="action_backup_restore">Backup and restore</string>
+    <string name="backup_title">Backup and restore</string>
+    <string name="backup_intro">Your invoices are stored only on this phone and aren\'t included in Android\'s cloud backup. Save a backup file regularly and keep it somewhere safe, such as Google Drive or a computer.</string>
+    <string name="backup_save_title">Save a backup</string>
+    <string name="backup_save_body">Writes every invoice and payment, including reversals and voids, to one file.</string>
+    <string name="action_save_backup">Save backup</string>
+    <string name="backup_restore_title">Restore from a backup</string>
+    <string name="backup_restore_body">Replaces everything on this phone with the backup\'s contents. What is here now is kept on this phone first, so you can undo the restore.</string>
+    <string name="action_restore_backup">Choose backup file</string>
+    <string name="backup_undo_title">Undo the last restore</string>
+    <string name="backup_undo_body">Puts back what was on this phone before the restore on %1$s.</string>
+    <string name="action_undo_restore">Undo restore</string>
+    <string name="backup_password_title">Protect the backup with a password?</string>
+    <string name="backup_password_message">Anyone with a backup file can read it unless it has a password. If you forget the password, the backup can\'t be restored. Leave both fields empty to save without one.</string>
+    <string name="field_password">Password</string>
+    <string name="field_password_repeat">Repeat password</string>
+    <string name="error_password_short">Use at least 8 characters.</string>
+    <string name="error_password_mismatch">The passwords don\'t match.</string>
+    <string name="action_continue">Continue</string>
+    <string name="backup_unlock_title">This backup has a password</string>
+    <string name="error_password_wrong">Wrong password, or the file is damaged.</string>
+    <string name="action_unlock">Open</string>
+    <string name="restore_confirm_title">Restore this backup?</string>
+    <string name="restore_confirm_message">Backup saved on %1$s: %2$s and %3$s.\n\nRestoring replaces the %4$s on this phone. They are kept on this phone first, so you can undo this.</string>
+    <string name="action_restore">Restore</string>
+    <string name="undo_restore_title">Undo the last restore?</string>
+    <string name="undo_restore_message">This puts back what was on this phone before the restore, and replaces the %1$s here now.</string>
+    <string name="backup_saving">Saving backup…</string>
+    <string name="backup_reading">Reading backup…</string>
+    <string name="backup_restoring">Restoring…</string>
+    <string name="backup_saved">Backup saved with %1$s.</string>
+    <string name="backup_save_failed">Couldn\'t save the backup. Nothing on this phone changed.</string>
+    <string name="restore_done">Restored %1$s.</string>
+    <string name="restore_failed">Couldn\'t restore. Nothing on this phone changed.</string>
+    <string name="undo_restore_done">Restore undone: %1$s back.</string>
+    <string name="restore_not_backup">This file isn\'t an Invoice Tracker backup.</string>
+    <string name="restore_newer">This backup was made by a newer version of Invoice Tracker. Update the app, then try again.</string>
+    <string name="restore_damaged">This backup is damaged or incomplete, so nothing was restored.</string>
+    <string name="restore_too_large">This file is too large to be a backup.</string>
+    <string name="restore_unreadable">Couldn\'t open that file.</string>
+    <plurals name="invoice_count">
+        <item quantity="one">%d invoice</item>
+        <item quantity="other">%d invoices</item>
+    </plurals>
+    <plurals name="payment_count">
+        <item quantity="one">%d payment</item>
+        <item quantity="other">%d payments</item>
+    </plurals>
 </resources>

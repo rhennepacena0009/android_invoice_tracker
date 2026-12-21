@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceDao
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceDatabase
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceEntity
+import io.github.rhennepacena0009.invoicetracker.data.local.PaymentEntity
 import io.github.rhennepacena0009.invoicetracker.data.local.PaymentWrite
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -60,32 +61,32 @@ class InvoiceDaoTest {
     fun aPaymentIsRecordedOnlyWithinTheBalanceAndMarkPaidRecordsExactlyTheRest() = runTest {
         val id = dao.insert(invoice(amount = 250_000))
 
-        assertEquals(PaymentWrite.Recorded(1, 100_000), dao.recordPayment(id, 100_000, "a", nowMillis = 1_000))
-        assertEquals(PaymentWrite.ExceedsBalance(150_000), dao.recordPayment(id, 150_001, "b", nowMillis = 2_000))
-        assertEquals(PaymentWrite.InvalidAmount, dao.recordPayment(id, 0, "c", nowMillis = 2_000))
-        assertEquals(PaymentWrite.InvalidAmount, dao.recordPayment(id, -5, "d", nowMillis = 2_000))
-        assertEquals(PaymentWrite.Recorded(2, 150_000), dao.recordPayment(id, null, "e", nowMillis = 3_000))
-        assertEquals(PaymentWrite.FullyPaid, dao.recordPayment(id, null, "f", nowMillis = 4_000))
-        assertEquals(PaymentWrite.FullyPaid, dao.recordPayment(id, 1, "g", nowMillis = 4_000))
+        assertEquals(PaymentWrite.Recorded(1, 100_000), dao.pay(id, 100_000, "a", nowMillis = 1_000))
+        assertEquals(PaymentWrite.ExceedsBalance(150_000), dao.pay(id, 150_001, "b", nowMillis = 2_000))
+        assertEquals(PaymentWrite.InvalidAmount, dao.pay(id, 0, "c", nowMillis = 2_000))
+        assertEquals(PaymentWrite.InvalidAmount, dao.pay(id, -5, "d", nowMillis = 2_000))
+        assertEquals(PaymentWrite.Recorded(2, 150_000), dao.pay(id, null, "e", nowMillis = 3_000))
+        assertEquals(PaymentWrite.FullyPaid, dao.pay(id, null, "f", nowMillis = 4_000))
+        assertEquals(PaymentWrite.FullyPaid, dao.pay(id, 1, "g", nowMillis = 4_000))
 
         val stored = dao.getById(id)!!
-        assertEquals(listOf(100_000L, 150_000L), stored.payments.map { it.amountCentavos })
-        assertEquals(listOf(1_000L, 3_000L), stored.payments.map { it.recordedAtEpochMillis })
+        assertEquals(listOf(100_000L, 150_000L), stored.payments.map { it.payment.amountCentavos })
+        assertEquals(listOf(1_000L, 3_000L), stored.payments.map { it.payment.recordedAtEpochMillis })
     }
 
     @Test
     fun repeatingARequestIdReturnsTheFirstPaymentAndStoresNothingNew() = runTest {
         val id = dao.insert(invoice(amount = 250_000))
 
-        assertEquals(PaymentWrite.Recorded(1, 50_000), dao.recordPayment(id, 50_000, "tap-1", nowMillis = 1_000))
-        assertEquals(PaymentWrite.AlreadyRecorded(1, 50_000), dao.recordPayment(id, 50_000, "tap-1", nowMillis = 1_001))
+        assertEquals(PaymentWrite.Recorded(1, 50_000), dao.pay(id, 50_000, "tap-1", nowMillis = 1_000))
+        assertEquals(PaymentWrite.AlreadyRecorded(1, 50_000), dao.pay(id, 50_000, "tap-1", nowMillis = 1_001))
 
         assertEquals(1, dao.getById(id)!!.payments.size)
     }
 
     @Test
     fun aPaymentForAMissingInvoiceIsRefused() = runTest {
-        assertEquals(PaymentWrite.InvoiceMissing, dao.recordPayment(42, 100, "x", nowMillis = 1))
+        assertEquals(PaymentWrite.InvoiceMissing, dao.pay(42, 100, "x", nowMillis = 1))
     }
 
     @Test
@@ -104,7 +105,7 @@ class InvoiceDaoTest {
     fun updatingAnInvoiceWithoutPaymentsChangesItsDetails() = runTest {
         val id = dao.insert(invoice(amount = 250_000))
 
-        assertEquals(1, dao.updateDetails(id, "INV-001", "Sample Studio", 275_000, dueDateEpochDay = 20_500))
+        assertEquals(1, dao.updateDetails(id, "INV-001", "Sample Studio", 275_000, dueDateEpochDay = 20_500, nowMillis = 5))
 
         val stored = dao.getById(id)!!.invoice
         assertEquals(275_000L, stored.amountCentavos)
@@ -114,10 +115,10 @@ class InvoiceDaoTest {
     @Test
     fun anyPaymentLocksTheDetails() = runTest {
         val id = dao.insert(invoice(amount = 250_000))
-        dao.recordPayment(id, 1, "first", nowMillis = 1_000) // even one centavo
+        dao.pay(id, 1, "first", nowMillis = 1_000) // even one centavo
         val before = dao.getById(id)!!
 
-        val changed = dao.updateDetails(id, "INV-002", "Other", 275_000, dueDateEpochDay = 20_500)
+        val changed = dao.updateDetails(id, "INV-002", "Other", 275_000, dueDateEpochDay = 20_500, nowMillis = 5)
 
         assertEquals(0, changed)
         assertEquals(before, dao.getById(id))
@@ -125,7 +126,7 @@ class InvoiceDaoTest {
 
     @Test
     fun updatingAMissingInvoiceChangesNoRows() = runTest {
-        assertEquals(0, dao.updateDetails(42, "INV-042", "Nobody", 100, 20_000))
+        assertEquals(0, dao.updateDetails(42, "INV-042", "Nobody", 100, 20_000, nowMillis = 5))
     }
 
     @Test
@@ -133,9 +134,9 @@ class InvoiceDaoTest {
         val late = dao.insert(invoice(number = "INV-003", dueDateEpochDay = 20_010))
         val earlyA = dao.insert(invoice(number = "INV-001", dueDateEpochDay = 20_000))
         val earlyB = dao.insert(invoice(number = "INV-002", dueDateEpochDay = 20_000))
-        dao.recordPayment(earlyB, 100_000, "before-window", nowMillis = 99)
-        dao.recordPayment(earlyB, 50_000, "window-start", nowMillis = 100)
-        dao.recordPayment(late, 7, "window-end", nowMillis = 200) // the window is [100, 200)
+        dao.pay(earlyB, 100_000, "before-window", nowMillis = 99)
+        dao.pay(earlyB, 50_000, "window-start", nowMillis = 100)
+        dao.pay(late, 7, "window-end", nowMillis = 200) // the window is [100, 200)
 
         val rows = dao.observeList(fromMillis = 100, untilMillis = 200).first()
 
@@ -150,9 +151,24 @@ class InvoiceDaoTest {
         amount: Long = 250_000,
         dueDateEpochDay: Long = 20_000,
     ) = InvoiceEntity(
+        uid = "uid-$number",
         invoiceNumber = number,
         clientName = client,
         amountCentavos = amount,
         dueDateEpochDay = dueDateEpochDay,
+        updatedAtEpochMillis = 1,
     )
+
+    /** [amount] null settles the balance (Mark Paid). */
+    private suspend fun InvoiceDao.pay(invoiceId: Long, amount: Long?, requestId: String, nowMillis: Long): PaymentWrite =
+        recordPayment(
+            PaymentEntity(
+                uid = "uid-$requestId",
+                invoiceId = invoiceId,
+                amountCentavos = amount ?: 0,
+                recordedAtEpochMillis = nowMillis,
+                requestId = requestId,
+            ),
+            settleBalance = amount == null,
+        )
 }

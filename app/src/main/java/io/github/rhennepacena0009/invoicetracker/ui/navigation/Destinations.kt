@@ -13,3 +13,6 @@ data object NewInvoiceDestination
 
 @Serializable
 data class EditInvoiceDestination(val invoiceId: Long)
+
+@Serializable
+data object BackupDestination

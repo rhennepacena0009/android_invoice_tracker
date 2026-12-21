@@ -5,7 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [InvoiceEntity::class, PaymentEntity::class], version = 2, exportSchema = true)
+@Database(entities = [InvoiceEntity::class, PaymentEntity::class, PaymentReversalEntity::class], version = 3, exportSchema = true)
 abstract class InvoiceDatabase : RoomDatabase() {
 
     abstract fun invoiceDao(): InvoiceDao
@@ -15,7 +15,7 @@ abstract class InvoiceDatabase : RoomDatabase() {
         const val FILE_NAME = "invoices.db"
 
         /** Every schema change ships a tested migration; there is no destructive fallback. */
-        val MIGRATIONS = arrayOf(MIGRATION_1_2)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         /**
          * No destructive-migration fallback: if an upgrade ever failed, Room throws rather than

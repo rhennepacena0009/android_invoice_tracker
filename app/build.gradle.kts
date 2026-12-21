@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.rhennepacena0009.invoicetracker"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Device tests (connectedDebugAndroidTest) run against the debug app,
         // io.github.rhennepacena0009.invoicetracker, and wipe its data before each test so they never

@@ -113,8 +113,10 @@ fun InvoiceEditorScreen(
                     onAction = { onEvent(InvoiceEditorEvent.BackClicked) },
                     modifier = Modifier.align(Alignment.Center),
                 )
-                EditorLoadState.Locked -> StatusMessage(
-                    title = stringResource(R.string.invoice_locked_read_only),
+                EditorLoadState.Locked, EditorLoadState.Void -> StatusMessage(
+                    title = stringResource(
+                        if (state.loadState == EditorLoadState.Void) R.string.invoice_void_read_only else R.string.invoice_locked_read_only,
+                    ),
                     icon = R.drawable.ic_lock,
                     actionLabel = stringResource(R.string.action_back),
                     onAction = { onEvent(InvoiceEditorEvent.BackClicked) },

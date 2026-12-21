@@ -194,7 +194,7 @@ class InvoiceDetailViewModelTest {
         repository.writeGate = gate
         viewModel.onEvent(InvoiceDetailEvent.PaymentConfirmed)
         repository.writeGate = null
-        repository.recordPayment(7, 100_000, "other-screen")
+        repository.recordPayment(7, 100_000, requestId = "other-screen")
         gate.complete(Unit)
 
         val dialog = viewModel.uiState.value.dialog as PaymentDialog.RecordPayment

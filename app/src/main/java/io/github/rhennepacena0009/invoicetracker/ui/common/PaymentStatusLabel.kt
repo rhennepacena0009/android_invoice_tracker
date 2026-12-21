@@ -24,7 +24,8 @@ import io.github.rhennepacena0009.invoicetracker.ui.theme.appColors
 
 /**
  * Status is always spelled out in text; color only reinforces it. Unpaid and Overdue still need
- * action, so they get a filled label; Partly paid is outlined; Paid is done and stays quiet.
+ * action, so they get a filled label; Partly paid is outlined; Paid is done and stays quiet; Void
+ * is neutral.
  */
 @Composable
 fun PaymentStatusLabel(status: PaymentStatus, modifier: Modifier = Modifier) {
@@ -60,6 +61,20 @@ fun PaymentStatusLabel(status: PaymentStatus, modifier: Modifier = Modifier) {
             content = colors.onUnpaidContainer,
             modifier = modifier,
         )
+        // Out of the books: neutral and outlined, never an alarm color.
+        PaymentStatus.Void -> Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.small,
+            color = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+            Text(
+                text = stringResource(R.string.status_void),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp),
+            )
+        }
         PaymentStatus.Overdue -> FilledLabel(
             text = stringResource(R.string.status_overdue),
             container = MaterialTheme.colorScheme.error,

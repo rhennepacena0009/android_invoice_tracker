@@ -76,10 +76,11 @@ sealed interface InvoiceListUiState {
 }
 
 private fun InvoiceSummary.passes(filter: InvoiceFilter, today: LocalDate): Boolean = when (filter) {
+    // Void invoices appear only under All: they are neither owed nor paid.
     InvoiceFilter.All -> true
-    InvoiceFilter.Unpaid -> !isPaid
+    InvoiceFilter.Unpaid -> !isVoid && !isPaid
     InvoiceFilter.Overdue -> statusOn(today) == PaymentStatus.Overdue
-    InvoiceFilter.Paid -> isPaid
+    InvoiceFilter.Paid -> !isVoid && isPaid
 }
 
 /** Case-insensitive match on invoice number or client name; a blank query matches everything. */

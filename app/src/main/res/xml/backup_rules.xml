@@ -5,4 +5,6 @@
     <exclude domain="database" path="invoices.db-wal" />
     <exclude domain="database" path="invoices.db-shm" />
     <exclude domain="database" path="invoices.db-journal" />
+    <!-- The pre-restore safety copy holds the same invoice data. -->
+    <exclude domain="file" path="restore-safety/" />
 </full-backup-content>

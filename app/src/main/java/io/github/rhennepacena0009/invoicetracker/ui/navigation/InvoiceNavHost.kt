@@ -11,6 +11,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import io.github.rhennepacena0009.invoicetracker.ui.backup.BackupRoute
 import io.github.rhennepacena0009.invoicetracker.ui.editor.InvoiceEditorRoute
 import io.github.rhennepacena0009.invoicetracker.ui.listdetail.InvoiceListDetailRoute
 
@@ -34,7 +35,11 @@ fun InvoiceNavHost(modifier: Modifier = Modifier) {
             InvoiceListDetailRoute(
                 onNewInvoice = { navController.navigate(NewInvoiceDestination) },
                 onEditInvoice = { id -> navController.navigate(EditInvoiceDestination(id)) },
+                onOpenBackup = { navController.navigate(BackupDestination) },
             )
+        }
+        composable<BackupDestination> {
+            BackupRoute(onBack = { navController.popBackStack() })
         }
         composable<NewInvoiceDestination> {
             InvoiceEditorRoute(invoiceId = null, onDone = { navController.popBackStack() })

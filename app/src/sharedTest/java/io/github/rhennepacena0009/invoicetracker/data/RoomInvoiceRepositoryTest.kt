@@ -156,7 +156,7 @@ class RoomInvoiceRepositoryTest {
 
         val first = repository.recordPayment(id, 3_000, requestId = "dialog-1")
         val again = repository.recordPayment(id, 3_000, requestId = "dialog-1")
-        val markPaidTwice = listOf(repository.markPaid(id, "dialog-2"), repository.markPaid(id, "dialog-2"))
+        val markPaidTwice = listOf(repository.markPaid(id, requestId = "dialog-2"), repository.markPaid(id, requestId = "dialog-2"))
 
         assertEquals(PaymentResult.Recorded(1, 3_000), first)
         assertEquals(PaymentResult.Recorded(1, 3_000, repeated = true), again)

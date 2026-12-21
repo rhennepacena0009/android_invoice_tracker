@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,6 +99,7 @@ import java.time.YearMonth
 fun InvoiceListRoute(
     onNewInvoice: () -> Unit,
     onInvoiceClick: (Long) -> Unit,
+    onOpenBackup: () -> Unit,
     selectedInvoiceId: Long? = null,
     listState: LazyListState = rememberLazyListState(),
     viewModel: InvoiceListViewModel = viewModel(factory = InvoiceListViewModel.Factory),
@@ -113,6 +115,7 @@ fun InvoiceListRoute(
             onNewInvoice()
         },
         onInvoiceClick = onInvoiceClick,
+        onOpenBackup = onOpenBackup,
         selectedInvoiceId = selectedInvoiceId,
         listState = listState,
     )
@@ -127,6 +130,7 @@ fun InvoiceListScreen(
     onInvoiceClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
     sampleData: SampleDataStatus = SampleDataStatus.Unavailable,
+    onOpenBackup: () -> Unit = {},
     selectedInvoiceId: Long? = null,
     listState: LazyListState = rememberLazyListState(),
 ) {
@@ -143,12 +147,11 @@ fun InvoiceListScreen(
                         if (state is InvoiceListUiState.Content) {
                             SortMenu(state.sort, onSelected = { onEvent(InvoiceListEvent.SortSelected(it)) })
                         }
-                        if (sampleData != SampleDataStatus.Unavailable) {
-                            SampleDataMenu(
-                                enabled = sampleData != SampleDataStatus.Adding,
-                                onAdd = { onEvent(InvoiceListEvent.AddSampleDataClicked) },
-                            )
-                        }
+                        OverflowMenu(
+                            onOpenBackup = onOpenBackup,
+                            sampleData = sampleData,
+                            onAddSampleData = { onEvent(InvoiceListEvent.AddSampleDataClicked) },
+                        )
                     },
                 )
                 if (sampleData == SampleDataStatus.Adding) {
@@ -240,22 +243,31 @@ private val InvoiceSort.label: Int
         InvoiceSort.RecentlyAdded -> R.string.sort_recently_added
     }
 
-/** Debug and benchmark builds only: an overflow menu with the sample data action. */
+/** Backup and restore; in debug and benchmark builds, also the sample data action. */
 @Composable
-private fun SampleDataMenu(enabled: Boolean, onAdd: () -> Unit) {
+private fun OverflowMenu(onOpenBackup: () -> Unit, sampleData: SampleDataStatus, onAddSampleData: () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     IconButton(onClick = { expanded = true }) {
         Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.action_more_options))
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_add_sample_data)) },
-            enabled = enabled,
+            text = { Text(stringResource(R.string.action_backup_restore)) },
             onClick = {
                 expanded = false
-                onAdd()
+                onOpenBackup()
             },
         )
+        if (sampleData != SampleDataStatus.Unavailable) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_add_sample_data)) },
+                enabled = sampleData != SampleDataStatus.Adding,
+                onClick = {
+                    expanded = false
+                    onAddSampleData()
+                },
+            )
+        }
     }
 }
 
@@ -558,10 +570,13 @@ private fun InvoiceRow(
         // Too little room for name and amount side by side: the amount moves under the name.
         val stacked = isNarrowerForTextThan(280.dp)
         val amount: @Composable () -> Unit = {
+            // Owed leads; a paid invoice shows what it was for; a void one shows its amount struck through.
             Text(
-                text = formatPesos(if (invoice.isPaid) invoice.amountCentavos else invoice.balanceCentavos),
-                style = MaterialTheme.typography.titleMedium.tabularFigures,
-                color = MaterialTheme.colorScheme.onSurface,
+                text = formatPesos(if (invoice.isPaid || invoice.isVoid) invoice.amountCentavos else invoice.balanceCentavos),
+                style = MaterialTheme.typography.titleMedium.tabularFigures.let {
+                    if (invoice.isVoid) it.copy(textDecoration = TextDecoration.LineThrough) else it
+                },
+                color = if (invoice.isVoid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
         }
         SegmentedListItem(

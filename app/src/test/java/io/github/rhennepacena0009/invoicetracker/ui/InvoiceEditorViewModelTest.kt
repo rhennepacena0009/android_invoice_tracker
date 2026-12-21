@@ -3,10 +3,11 @@ package io.github.rhennepacena0009.invoicetracker.ui
 import io.github.rhennepacena0009.invoicetracker.model.AmountError
 import io.github.rhennepacena0009.invoicetracker.model.ClientNameError
 import io.github.rhennepacena0009.invoicetracker.model.Invoice
-import io.github.rhennepacena0009.invoicetracker.model.Payment
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormFields
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceInput
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceNumberError
+import io.github.rhennepacena0009.invoicetracker.model.Payment
+import io.github.rhennepacena0009.invoicetracker.model.VoidInfo
 import io.github.rhennepacena0009.invoicetracker.testing.FakeInvoiceRepository
 import io.github.rhennepacena0009.invoicetracker.testing.MainDispatcherRule
 import io.github.rhennepacena0009.invoicetracker.ui.editor.EditorLoadState
@@ -296,4 +297,12 @@ class InvoiceEditorViewModelTest {
         amount: Long = 250_000,
         paidAt: Instant? = null,
     ) = Invoice(id, number, "Sample Studio", amount, due, payments = listOfNotNull(paidAt?.let { Payment(1, amount, it) }))
+
+    @Test
+    fun `a void invoice opens as void, not as locked by a payment`() = runTest {
+        repository.seed(invoice(id = 6).copy(voided = VoidInfo(Instant.EPOCH, "Duplicate")))
+        val viewModel = InvoiceEditorViewModel(invoiceId = 6, repository)
+
+        assertEquals(EditorLoadState.Void, viewModel.uiState.value.loadState)
+    }
 }

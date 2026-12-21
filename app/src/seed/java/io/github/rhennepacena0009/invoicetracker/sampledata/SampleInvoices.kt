@@ -1,6 +1,7 @@
 package io.github.rhennepacena0009.invoicetracker.sampledata
 
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceEntity
+import io.github.rhennepacena0009.invoicetracker.model.PaymentMethod
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
@@ -12,7 +13,11 @@ internal data class SampleInvoice(
     val payments: List<SamplePayment>,
 )
 
-internal data class SamplePayment(val amountCentavos: Long, val recordedAtEpochMillis: Long)
+internal data class SamplePayment(
+    val amountCentavos: Long,
+    val recordedAtEpochMillis: Long,
+    val method: PaymentMethod? = null,
+)
 
 /** Deterministic, obviously fictional invoices: same rows on every run for the same day. */
 internal object SampleInvoices {
@@ -47,13 +52,20 @@ internal object SampleInvoices {
             }
             SampleInvoice(
                 invoice = InvoiceEntity(
+                    uid = "sample-$n",
                     invoiceNumber = NUMBER_PREFIX + n.toString().padStart(4, '0'),
                     clientName = clients[random.nextInt(clients.size)],
                     amountCentavos = amount,
                     dueDateEpochDay = dueDate.toEpochDay(),
+                    updatedAtEpochMillis = now.toEpochMilli(),
                 ),
-                payments = payments.map {
-                    SamplePayment(it, now.minus(Duration.ofHours(random.nextLong(1, 24L * 60))).toEpochMilli())
+                payments = payments.mapIndexed { i, amountPaid ->
+                    SamplePayment(
+                        amountPaid,
+                        now.minus(Duration.ofHours(random.nextLong(1, 24L * 60))).toEpochMilli(),
+                        // Not drawn from [random], so the amounts and dates stay what they were.
+                        method = PaymentMethod.entries[(n + i) % PaymentMethod.entries.size],
+                    )
                 },
             )
         }

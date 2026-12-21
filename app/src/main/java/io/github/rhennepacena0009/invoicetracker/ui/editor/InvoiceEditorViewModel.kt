@@ -22,8 +22,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** [Locked]: the invoice has a recorded payment, so its details can no longer be edited. */
-enum class EditorLoadState { Loading, Ready, NotFound, Locked, Failed }
+/**
+ * [Locked]: the invoice has an active payment, so its details can no longer be edited.
+ * [Void]: the invoice is void, which is final.
+ */
+enum class EditorLoadState { Loading, Ready, NotFound, Locked, Void, Failed }
 
 data class InvoiceEditorUiState(
     val isEditing: Boolean,
@@ -131,7 +134,7 @@ class InvoiceEditorViewModel(
                 return@launch
             }
             if (invoice.isLocked) {
-                state.update { it.copy(loadState = EditorLoadState.Locked) }
+                state.update { it.copy(loadState = if (invoice.isVoid) EditorLoadState.Void else EditorLoadState.Locked) }
                 return@launch
             }
             val fields = InvoiceFormFields(

@@ -4,7 +4,7 @@ import java.math.BigInteger
 import java.time.LocalDate
 
 /**
- * The money picture across every invoice, whatever the list is filtered to.
+ * The money picture across every invoice, whatever the list is filtered to. Void invoices owe nothing.
  *
  * Overdue is a part of outstanding, not an extra amount. Sums are [BigInteger] so that adding up
  * many large amounts stays exact and can't overflow.
@@ -25,7 +25,7 @@ data class CollectionTotals(
             var collected = BigInteger.ZERO
             for (invoice in invoices) {
                 collected += BigInteger.valueOf(invoice.collectedInMonthCentavos)
-                if (invoice.isPaid) continue
+                if (invoice.isPaid || invoice.isVoid) continue
                 val balance = BigInteger.valueOf(invoice.balanceCentavos)
                 outstanding += balance
                 outstandingCount++

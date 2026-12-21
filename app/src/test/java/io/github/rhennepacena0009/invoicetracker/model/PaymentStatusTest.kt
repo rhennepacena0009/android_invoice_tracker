@@ -1,5 +1,7 @@
 package io.github.rhennepacena0009.invoicetracker.model
 
+import io.github.rhennepacena0009.invoicetracker.model.PaymentReversal
+import io.github.rhennepacena0009.invoicetracker.model.VoidInfo
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
@@ -42,5 +44,25 @@ class PaymentStatusTest {
         assertEquals(PaymentStatus.PartiallyPaid, summary.statusOn(due))
         assertEquals(PaymentStatus.Overdue, summary.statusOn(dayAfter))
         assertEquals(PaymentStatus.Paid, summary.copy(paidCentavos = 10_000).statusOn(dayAfter))
+    }
+
+    @Test
+    fun `void wins over every other status and owes nothing`() {
+        val void = VoidInfo(Instant.EPOCH, "Duplicate")
+        assertEquals(PaymentStatus.Void, invoice().copy(voided = void).statusOn(dayAfter))
+        assertEquals(PaymentStatus.Void, invoice().copy(voided = void).statusOn(dayBefore))
+        assertEquals(0L, invoice().copy(voided = void).balanceCentavos)
+    }
+
+    @Test
+    fun `a reversed payment counts for nothing in status, paid and balance`() {
+        val reversed = Payment(1, 10_000, Instant.EPOCH, reversal = PaymentReversal(Instant.EPOCH, "Typo"))
+        val invoice = invoice().copy(payments = listOf(reversed))
+
+        assertEquals(PaymentStatus.Unpaid, invoice.statusOn(due))
+        assertEquals(0L, invoice.paidCentavos)
+        assertEquals(10_000L, invoice.balanceCentavos)
+        assertEquals(null, invoice.paidAt)
+        assertEquals(false, invoice.isLocked)
     }
 }

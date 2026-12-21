@@ -9,9 +9,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceDatabase
 import io.github.rhennepacena0009.invoicetracker.data.local.MIGRATION_1_2
+import io.github.rhennepacena0009.invoicetracker.data.local.MIGRATION_2_3
 import io.github.rhennepacena0009.invoicetracker.data.repository.PaymentResult
+import io.github.rhennepacena0009.invoicetracker.data.repository.ReversalResult
 import io.github.rhennepacena0009.invoicetracker.data.repository.RoomInvoiceRepository
 import io.github.rhennepacena0009.invoicetracker.data.repository.SaveResult
+import io.github.rhennepacena0009.invoicetracker.data.repository.VoidResult
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceInput
 import io.github.rhennepacena0009.invoicetracker.model.Payment
 import kotlinx.coroutines.test.runTest
@@ -26,7 +29,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-/** Upgrades a real v1 database file (schema from app/schemas/.../1.json) and checks every record. */
+/** Upgrades real v1 and v2 database files (schemas from app/schemas/...) and checks every record. */
 @RunWith(AndroidJUnit4::class)
 class MigrationTest {
 
@@ -109,6 +112,85 @@ class MigrationTest {
                 cursor.moveToFirst()
                 assertEquals(0, cursor.getInt(0))
             }
+        }
+    }
+
+    @Test
+    fun migratingFromV2KeepsEveryRowAndBalanceAndGivesEachRecordItsOwnUid() = runTest {
+        helper.createDatabase(dbName, 2).apply {
+            execSQL(
+                "INSERT INTO invoices (id, invoiceNumber, clientName, amountCentavos, dueDateEpochDay) VALUES " +
+                    "(1, 'INV-001', 'Sample Studio', 250000, 20800), (2, 'INV-002', 'Example Bakery', 99950, 20900)",
+            )
+            execSQL(
+                "INSERT INTO payments (id, invoiceId, amountCentavos, recordedAtEpochMillis, requestId) VALUES " +
+                    "(1, 1, 100000, 1798761600123, 'r-1'), (2, 1, 150000, 1798848000000, 'r-2'), (3, 2, 50, 1798848000001, 'r-3')",
+            )
+            close()
+        }
+
+        // Validates the result against 3.json as it migrates.
+        helper.runMigrationsAndValidate(dbName, 3, true, MIGRATION_2_3).use { db ->
+            db.query("SELECT COUNT(DISTINCT uid), COUNT(*), MIN(length(uid)), SUM(updatedAtEpochMillis), COUNT(voidedAtEpochMillis) FROM invoices").use {
+                it.moveToFirst()
+                assertEquals(2, it.getInt(0)) // distinct
+                assertEquals(2, it.getInt(1))
+                assertEquals(32, it.getInt(2))
+                assertEquals(0L, it.getLong(3)) // unknown
+                assertEquals(0, it.getInt(4)) // none void
+            }
+            db.query("SELECT COUNT(DISTINCT uid), COUNT(method), COUNT(reference), COUNT(note) FROM payments").use {
+                it.moveToFirst()
+                assertEquals(3, it.getInt(0))
+                assertEquals(0, it.getInt(1) + it.getInt(2) + it.getInt(3))
+            }
+            db.query("SELECT COUNT(*) FROM payment_reversals").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
+        }
+
+        val db = Room.databaseBuilder(context, InvoiceDatabase::class.java, dbName)
+            .addMigrations(*InvoiceDatabase.MIGRATIONS)
+            .build()
+        try {
+            val repository = RoomInvoiceRepository(db.invoiceDao(), clock) { ZoneOffset.UTC }
+            val paid = repository.getInvoice(1)!!
+            assertEquals(listOf(100_000L, 150_000L), paid.payments.map(Payment::amountCentavos))
+            assertTrue(paid.isPaid && paid.payments.all { it.isActive && it.method == null })
+            assertEquals(Instant.ofEpochMilli(1_798_848_000_000), paid.paidAt)
+            val partly = repository.getInvoice(2)!!
+            assertEquals(99_900L, partly.balanceCentavos)
+            assertEquals(null, partly.voided)
+
+            // New rows work next to migrated ones: a reversal, then a void once nothing is paid.
+            assertEquals(ReversalResult.Reversed, repository.reversePayment(3, "Entered twice"))
+            assertEquals(VoidResult.Voided, repository.voidInvoice(2, "Duplicate of INV-001"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun aV1DatabaseUpgradesStraightToV3() = runTest {
+        helper.createDatabase(dbName, 1).apply {
+            execSQL(
+                "INSERT INTO invoices (id, invoiceNumber, clientName, amountCentavos, dueDateEpochDay, paidAtEpochMillis) VALUES " +
+                    "(5, 'INV-005', 'Demo Hardware', 1000, 20800, 1798761600000)",
+            )
+            close()
+        }
+        helper.runMigrationsAndValidate(dbName, 3, true, MIGRATION_1_2, MIGRATION_2_3).close()
+
+        val db = Room.databaseBuilder(context, InvoiceDatabase::class.java, dbName)
+            .addMigrations(*InvoiceDatabase.MIGRATIONS)
+            .build()
+        try {
+            val invoice = RoomInvoiceRepository(db.invoiceDao(), clock) { ZoneOffset.UTC }.getInvoice(5)!!
+            assertTrue(invoice.isPaid)
+            assertEquals(Instant.ofEpochMilli(1_798_761_600_000), invoice.paidAt)
+        } finally {
+            db.close()
         }
     }
 }

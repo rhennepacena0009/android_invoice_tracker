@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 fun InvoiceListDetailRoute(
     onNewInvoice: () -> Unit,
     onEditInvoice: (Long) -> Unit,
+    onOpenBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navigator = rememberListDetailPaneScaffoldNavigator<Long>()
@@ -56,6 +57,7 @@ fun InvoiceListDetailRoute(
             AnimatedPane {
                 InvoiceListRoute(
                     onNewInvoice = onNewInvoice,
+                    onOpenBackup = onOpenBackup,
                     onInvoiceClick = { id ->
                         scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, id) }
                     },

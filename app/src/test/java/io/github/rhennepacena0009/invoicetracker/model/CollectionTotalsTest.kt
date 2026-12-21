@@ -62,4 +62,17 @@ class CollectionTotalsTest {
 
     private fun summary(id: Long, amount: Long, due: LocalDate, paid: Long = 0, collectedInMonth: Long = 0) =
         InvoiceSummary(id, "INV-$id", "Client $id", amount, due, paidCentavos = paid, collectedInMonthCentavos = collectedInMonth)
+
+    @Test
+    fun `a void invoice is neither outstanding nor overdue`() {
+        val past = today.minusDays(30)
+        val totals = CollectionTotals.of(
+            listOf(summary(1, 10_000, past), summary(2, 20_000, past).copy(isVoid = true)),
+            today,
+        )
+
+        assertEquals(BigInteger.valueOf(10_000), totals.outstandingCentavos)
+        assertEquals(1, totals.outstandingCount)
+        assertEquals(1, totals.overdueCount)
+    }
 }

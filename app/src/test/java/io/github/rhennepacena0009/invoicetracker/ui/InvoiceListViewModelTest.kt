@@ -245,4 +245,20 @@ class InvoiceListViewModelTest {
         client: String = "Client $id",
         amount: Long = 100_000,
     ) = Invoice(id, "INV-00$id", client, amount, due)
+
+    @Test
+    fun `a void invoice is listed only under All`() = runTest {
+        repository.seed(invoice(id = 1), invoice(id = 2))
+        repository.voidInvoice(2, "Duplicate")
+        val viewModel = InvoiceListViewModel(repository, today)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
+        fun content() = viewModel.uiState.value as InvoiceListUiState.Content
+
+        assertEquals(listOf(1L, 2L), content().visibleInvoices.map { it.id })
+        assertEquals(
+            mapOf(InvoiceFilter.All to 2, InvoiceFilter.Unpaid to 1, InvoiceFilter.Overdue to 0, InvoiceFilter.Paid to 0),
+            content().filterCounts,
+        )
+        assertEquals(1, content().totals.outstandingCount)
+    }
 }

@@ -51,3 +51,47 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("DROP TABLE `invoices_v1`")
     }
 }
+
+/**
+ * v2 → v3: payment details, reversals and voiding. Only adds; nothing is deleted or rewritten.
+ *
+ * | v2                         | v3                                                                 |
+ * |----------------------------|--------------------------------------------------------------------|
+ * | invoices row               | same row; a new random `uid`; `updatedAtEpochMillis` 0 (unknown); not void |
+ * | payments row               | same row; a new random `uid`; method, reference and note empty (NULL) |
+ * | (none)                     | empty `payment_reversals` table                                    |
+ *
+ * Every v2 payment stays active, so every balance and status is the same after the upgrade.
+ * Columns are added in place (ALTER TABLE ADD COLUMN), so no table is rebuilt and the payments
+ * foreign key is never disturbed. A uid is 32 random hex digits; new records use UUID text. Both
+ * are opaque. Runs inside Room's migration transaction: any failure rolls the whole upgrade back.
+ */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `invoices` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `invoices` ADD COLUMN `updatedAtEpochMillis` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `invoices` ADD COLUMN `voidedAtEpochMillis` INTEGER")
+        db.execSQL("ALTER TABLE `invoices` ADD COLUMN `voidReason` TEXT")
+        // randomblob() runs once per row, so every row gets its own value.
+        db.execSQL("UPDATE `invoices` SET `uid` = lower(hex(randomblob(16)))")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_invoices_uid` ON `invoices` (`uid`)")
+
+        db.execSQL("ALTER TABLE `payments` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `payments` ADD COLUMN `method` TEXT")
+        db.execSQL("ALTER TABLE `payments` ADD COLUMN `reference` TEXT")
+        db.execSQL("ALTER TABLE `payments` ADD COLUMN `note` TEXT")
+        db.execSQL("UPDATE `payments` SET `uid` = lower(hex(randomblob(16)))")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_payments_uid` ON `payments` (`uid`)")
+
+        // Create statements copied from schemas/.../3.json, so Room's schema check passes.
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `payment_reversals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`uid` TEXT NOT NULL, `paymentId` INTEGER NOT NULL, `reversedAtEpochMillis` INTEGER NOT NULL, " +
+                "`reason` TEXT NOT NULL, `requestId` TEXT NOT NULL, FOREIGN KEY(`paymentId`) REFERENCES `payments`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_payment_reversals_paymentId` ON `payment_reversals` (`paymentId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_payment_reversals_requestId` ON `payment_reversals` (`requestId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_payment_reversals_uid` ON `payment_reversals` (`uid`)")
+    }
+}
