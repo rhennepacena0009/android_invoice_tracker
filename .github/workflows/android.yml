@@ -30,6 +30,9 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default list includes the retired "tools" package, which sdkmanager no longer finds.
+          packages: platform-tools
 
       - name: Install the compile SDK (API 37.2)
         run: sdkmanager --install "platforms;android-37.2"
