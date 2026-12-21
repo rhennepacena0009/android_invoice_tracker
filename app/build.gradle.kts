@@ -38,6 +38,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
             isDebuggable = false
+            // Installs next to the debug app instead of replacing it, so adding 1,000 sample
+            // invoices never touches the debug app's data. Its launcher label is in src/benchmark.
+            applicationIdSuffix = ".benchmark"
+            versionNameSuffix = "-benchmark"
         }
     }
 
