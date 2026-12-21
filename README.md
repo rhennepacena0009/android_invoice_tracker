@@ -171,8 +171,9 @@ Run them only on an emulator or phone whose debug app holds nothing you need. Th
 `.github/workflows/android.yml` runs on pushes to `main` and on pull requests, from a clean checkout.
 It sets up JDK 21 and the Android SDK, installs platform 37.2, then runs
 `./gradlew testDebugUnitTest lintDebug assembleDebug`. Any failure fails the job and uploads the
-reports. It reads no secrets and signs nothing. The workflow hasn't run on GitHub yet, so there is no
-CI result to report.
+reports. It reads no secrets and signs nothing. First passing run: 2026-12-21, on commit `2000366`
+(tests, lint and debug build in about 3.5 minutes). See the repository's Actions tab for the latest
+result.
 
 ## Tests
 
@@ -233,7 +234,6 @@ Method for the pending check (on a phone, not an emulator):
 3. **`connectedDebugAndroidTest`** on a disposable emulator (see [Device tests](#device-tests)).
 4. **TalkBack and large-text pass** on a phone.
 5. **Performance check** (above).
-6. **The CI workflow's first run** on GitHub.
 
 ## 60–90 second demo
 
