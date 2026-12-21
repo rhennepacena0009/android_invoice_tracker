@@ -9,9 +9,11 @@ Recording a payment only updates the records on the phone; it does not move mone
 sync, analytics, PDFs, invoice delivery, deletes, and multiple currencies are out of scope. Mistakes
 are corrected by appending, never by editing history: a payment is reversed, an invoice is voided.
 
-> **Status (v1.2, Safety and Corrections):** all features pass the local JVM and Robolectric test
-> suite and lint, and the debug, release, benchmark and device-test APKs build. Nothing has been run
-> on a physical phone or emulator yet; see [Not yet run](#not-yet-run).
+> **Status (v1.2, Safety and Corrections):** 199 JVM and Robolectric tests pass, lint reports no
+> issues, and CI passes on the latest commit. The app has been run by hand on one physical phone, a
+> Samsung Galaxy A71 on Android 13, including an offline force-stop and restart; see
+> [Real-device verification](#real-device-verification) for exactly what was checked there, and
+> [Not yet run](#not-yet-run) for what wasn't.
 
 ## The problem
 
@@ -45,7 +47,8 @@ Phones show one screen at a time. Wide windows show the list and the selected in
 ### Screenshots
 
 These are **JVM renders** made with Robolectric's native graphics mode from the real Compose screens
-and fictional data. They are not captures from a phone, which hasn't been tested yet.
+and fictional data, not phone captures. What was seen on a real phone is in
+[Real-device verification](#real-device-verification).
 
 | List | Dark | Payment history | Overpayment error |
 |---|---|---|---|
@@ -139,6 +142,9 @@ anywhere in the money path. Formatting to `₱1,234.56` happens only at the UI e
    inside the same write, and can't be undone. A void invoice keeps its number, so the number is
    never reused; it takes no payments or edits and leaves every total.
 
+How rule 4 came about, from a bug in the first version to the payment ledger:
+[case study](docs/case-study-paid-invoice-lock.md).
+
 ## Migration from v1
 
 Schema v1 stored a nullable `paidAtEpochMillis` on each invoice. `MIGRATION_1_2`
@@ -230,7 +236,8 @@ result.
 ## Tests
 
 `./gradlew testDebugUnitTest` runs **199 tests** (JVM and Robolectric). Last run: 2026-12-21
-on macOS: all passed, and `lintDebug` reported no issues.
+on macOS: all passed, and `lintDebug` reported no issues. CI run 50811249116 on commit `62742d9`
+passed (tests, lint and debug build).
 
 | Area | What is covered |
 |---|---|
@@ -244,6 +251,44 @@ on macOS: all passed, and `lintDebug` reported no issues.
 | ViewModels | List totals, filters, search, sort, void under All only; detail payment dialogs, payment details, reversal and void flows, validation, double taps, failure and retry with the same request ID; editor lock and void; backup password rules, save, unlock, restore, undo |
 | Compose UI (Robolectric) | List states, search, filters, sort menu; detail receipt, history with methods and reversals, payment, reversal and void dialogs; backup screen and password field; editor; full add → edit → pay flow; two-pane flow; the New invoice button growing into the form and back, stepped frame by frame; the search box staying unfocused when the list comes back; the New invoice button's screen-reader name |
 | Sample data (debug) | 1,000 rows, unique numbers, every status present, payments never exceeding the amount, all going through the checked write path |
+
+## Real-device verification
+
+Two hand-run sessions on one phone, both on 2026-12-21. The device tests
+(`connectedDebugAndroidTest`) were **not** run on it, because they clear the debug app's data.
+
+| Device | Samsung Galaxy A71 (SM-A715F), Android 13 (API 33), One UI 5.1 |
+|---|---|
+
+**1. Payment lifecycle, debug build (commit `517c374`).** Through the UI: create an invoice for
+₱15,000.00, record a ₱5,000.00 GCash payment, Mark paid (₱10,000.00), reverse both payments with a
+reason, then void the invoice with a reason. Balances, statuses and the history updated at each step.
+The phone's network was on, so this was not an offline test. The session found two bugs, both fixed
+in `62742d9` and checked again on the phone: the keyboard opened by itself when the list came back,
+and the New invoice button had no name for screen readers. Its recording shows real records on the
+list, so it is private and not published.
+
+**2. Offline persistence, benchmark build (commit `62742d9`).** The `benchmark` variant
+(`1.2.0-benchmark`, minified, debug-signed) installs as a separate app with its own empty database,
+so the existing debug install and its data were not touched (its install and update times were the
+same before and after). Only fictional records were used. Driven over adb (UI taps and typed text)
+and screen-recorded:
+
+| Step | Observed |
+|---|---|
+| Two background invoices, then `DEMO-001` for Sample Studio, ₱15,000.00 | Outstanding went from ₱21,250.50 (2 unpaid) to ₱36,250.50 (3 unpaid) |
+| Record a ₱5,000.00 partial payment (GCash) | Partly paid, balance due ₱10,000.00; Edit button gone, details marked locked |
+| Mark paid | Recorded ₱10,000.00, the exact remainder; Paid, paid so far ₱15,000.00, two payments in the history |
+| Airplane mode on, Wi-Fi off | `airplane_mode_on=1`, `wifi_on=0`; no active network; a ping failed |
+| `am force-stop`, then `am start -W` | Process gone after the stop; relaunch reported a cold start with a new process |
+| After the relaunch, still offline | `DEMO-001` still Paid with both payments (₱5,000.00 GCash, ₱10,000.00); Collected this month ₱15,000.00; Outstanding ₱21,250.50 (2 unpaid) |
+
+Airplane mode and Wi-Fi were restored afterwards. A 71-second captioned walkthrough was cut from
+this session's recording, with typing trimmed; it is not committed to this repository.
+
+**Limits of these checks:** one phone and one Android version; a debug-signed build, not a signed
+release; driven through adb rather than by a person's fingers; overpayment refusal, TalkBack,
+upgrades, backup round trips and performance were not tried on the device (see below).
 
 ## Privacy, security, and limits
 
@@ -283,9 +328,9 @@ Method for the pending check (on a phone, not an emulator):
 
 ## Not yet run
 
-1. **Airplane-mode walkthrough on a phone.** Create `INV-001` for Sample Studio at ₱2,500.00. Record
-   ₱1,000.00, confirm Partly paid and ₱1,500.00 due, then try ₱1,500.01 and confirm it's refused.
-   Mark it paid, force-stop, relaunch, and confirm two payments and Paid.
+1. **Overpayment refusal on a phone.** Record a partial payment, then try one centavo more than the
+   balance and confirm it's refused. (The offline partial → paid → force-stop → relaunch part was
+   run; see [Real-device verification](#real-device-verification).)
 2. **Upgrade from v1 on a device.** Install the v1 build, add an unpaid and a paid invoice, install
    this build over it (don't uninstall), and confirm both invoices and the original paid date.
 3. **`connectedDebugAndroidTest`** on a disposable emulator (see [Device tests](#device-tests)).
@@ -297,18 +342,13 @@ Method for the pending check (on a phone, not an emulator):
 8. **Password timing.** How long 600,000 PBKDF2 iterations take on a low-end phone; the tests use
    1,000 iterations for speed, so this is unmeasured.
 
-## 60–90 second demo
+## Demo video
 
-1. (0–10 s) Open the list with sample data: point at Outstanding, Overdue, and Collected this month.
-2. (10–25 s) Type a client name in search, then tap the Overdue filter; switch sort to Amount due.
-3. (25–45 s) Open an overdue invoice and record a partial payment. Show the balance and the history
-   update, and the Edit button disappearing.
-4. (45–60 s) Try to record more than the balance and show the error. Then tap Mark paid and show
-   the dialog quoting the exact remaining amount.
-5. (60–75 s) Back on the list, show the totals updated. Turn on airplane mode to show nothing changes.
-6. (75–90 s) Optional: rotate or switch to dark mode, or open on a tablet for the two-pane layout.
-
-Record with fictional sample data only.
+A 71-second silent walkthrough with captions, recorded on the Galaxy A71 from session 2 above:
+the list and its totals, creating `DEMO-001`, a ₱5,000.00 partial payment, Mark paid with the
+history and the edit lock, the offline force-stop and cold restart, and the final totals. Typing is
+cut out; nothing else is staged. All records in it are fictional. The video is not in this
+repository yet.
 
 ## Checkout on an exFAT drive (macOS)
 
