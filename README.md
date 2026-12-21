@@ -284,7 +284,7 @@ and screen-recorded:
 | After the relaunch, still offline | `DEMO-001` still Paid with both payments (₱5,000.00 GCash, ₱10,000.00); Collected this month ₱15,000.00; Outstanding ₱21,250.50 (2 unpaid) |
 
 Airplane mode and Wi-Fi were restored afterwards. A 71-second captioned walkthrough was cut from
-this session's recording, with typing trimmed; it is not committed to this repository.
+this session's recording, with typing trimmed; see [Demo video](#demo-video).
 
 **Limits of these checks:** one phone and one Android version; a debug-signed build, not a signed
 release; driven through adb rather than by a person's fingers; overpayment refusal, TalkBack,
