@@ -75,13 +75,14 @@ import java.time.LocalDate
 fun InvoiceEditorRoute(
     invoiceId: Long?,
     onDone: () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: InvoiceEditorViewModel = viewModel(factory = InvoiceEditorViewModel.factory(invoiceId)),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(state.isFinished) {
         if (state.isFinished) onDone()
     }
-    InvoiceEditorScreen(state = state, onEvent = viewModel::onEvent)
+    InvoiceEditorScreen(state = state, onEvent = viewModel::onEvent, modifier = modifier)
 }
 
 @Composable

@@ -83,6 +83,7 @@ import io.github.rhennepacena0009.invoicetracker.ui.common.CenteredContent
 import io.github.rhennepacena0009.invoicetracker.ui.common.PaymentStatusLabel
 import io.github.rhennepacena0009.invoicetracker.ui.common.isNarrowerForTextThan
 import io.github.rhennepacena0009.invoicetracker.ui.common.StatusMessage
+import io.github.rhennepacena0009.invoicetracker.ui.common.newInvoiceButtonContainer
 import io.github.rhennepacena0009.invoicetracker.ui.format.formatDate
 import io.github.rhennepacena0009.invoicetracker.ui.format.formatDay
 import io.github.rhennepacena0009.invoicetracker.ui.format.formatMonth
@@ -205,6 +206,8 @@ private fun NewInvoiceButton(listState: LazyListState, onClick: () -> Unit) {
         text = { Text(label) },
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
+        // Grows into the New invoice form when tapped.
+        modifier = Modifier.newInvoiceButtonContainer(),
     )
 }
 

@@ -229,7 +229,7 @@ result.
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs **194 tests** (JVM and Robolectric). Last run: 2026-12-21
+`./gradlew testDebugUnitTest` runs **196 tests** (JVM and Robolectric). Last run: 2026-12-21
 on macOS: all passed, and `lintDebug` reported no issues.
 
 | Area | What is covered |
@@ -242,7 +242,7 @@ on macOS: all passed, and `lintDebug` reported no issues.
 | Corrections (real SQLite) | Payment details trimmed, reversal once only, reversed payments counting for nothing, unlock after reversal, void only without active payments, void invoices taking no payments or edits and keeping their number |
 | Backup | File format round trip with extreme values, encryption round trip, wrong password, tampered bytes, foreign and newer files, unknown fields skipped, every validation rule; export → restore → undo through real SQLite and files; a bad file or a failed safety copy changing nothing |
 | ViewModels | List totals, filters, search, sort, void under All only; detail payment dialogs, payment details, reversal and void flows, validation, double taps, failure and retry with the same request ID; editor lock and void; backup password rules, save, unlock, restore, undo |
-| Compose UI (Robolectric) | List states, search, filters, sort menu; detail receipt, history with methods and reversals, payment, reversal and void dialogs; backup screen and password field; editor; full add → edit → pay flow; two-pane flow |
+| Compose UI (Robolectric) | List states, search, filters, sort menu; detail receipt, history with methods and reversals, payment, reversal and void dialogs; backup screen and password field; editor; full add → edit → pay flow; two-pane flow; the New invoice button growing into the form and back, stepped frame by frame |
 | Sample data (debug) | 1,000 rows, unique numbers, every status present, payments never exceeding the amount, all going through the checked write path |
 
 ## Privacy, security, and limits
