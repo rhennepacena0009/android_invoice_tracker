@@ -99,7 +99,7 @@ private fun DetailPane(invoiceId: Long, onEdit: () -> Unit, onBack: (() -> Unit)
 private fun DetailPlaceholder() {
     Surface(Modifier.fillMaxSize()) {
         Box(contentAlignment = Alignment.Center) {
-            StatusMessage(title = stringResource(R.string.detail_placeholder))
+            StatusMessage(title = stringResource(R.string.detail_placeholder), icon = R.drawable.ic_receipt)
         }
     }
 }

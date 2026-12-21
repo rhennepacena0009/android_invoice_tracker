@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 
 /**
- * The whole app on a real Room database: list → detail → Mark Paid → edit → back to the list.
+ * The whole app on a real Room database: list → detail → edit → Mark Paid → back to the list.
  * Uses fictional data only.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -42,7 +42,7 @@ class InvoiceFlowTest {
         get() = ApplicationProvider.getApplicationContext<InvoiceTrackerApplication>().container.invoiceRepository
 
     @Test
-    fun markPaidSurvivesAnEditAndShowsOnTheList() {
+    fun editThenMarkPaidMakesTheInvoiceReadOnlyAndShowsOnTheList() {
         val id = runBlocking {
             repository.create(InvoiceInput("inv-100", "Sample Studio", 250_050, LocalDate.of(2027, 1, 15)))
         }.let { (it as SaveResult.Saved).id }
@@ -52,27 +52,57 @@ class InvoiceFlowTest {
         compose.onNodeWithText("Sample Studio").performClick()
         compose.waitUntilAtLeastOneExists(hasText("INV-100"), TIMEOUT)
 
-        // Mark Paid, confirmed in the dialog
-        compose.onNodeWithText("Mark paid").performScrollTo().performClick()
-        compose.onNode(hasText("Mark paid") and hasAnyAncestor(isDialog())).performClick()
-        compose.waitUntilAtLeastOneExists(hasText("Paid on"), TIMEOUT)
-        val paidAt = runBlocking { repository.getInvoice(id) }!!.paidAt
-        assertNotNull(paidAt)
-
-        // Edit the paid invoice; payment time must not change
+        // Edit while unpaid
         compose.onNodeWithContentDescription("Edit invoice").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Sample Studio") and hasSetTextAction(), TIMEOUT)
         compose.onNode(hasText("Sample Studio") and hasSetTextAction()).performTextReplacement("Renamed Studio")
         compose.onNodeWithText("Save").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Mark paid"), TIMEOUT)
         compose.waitUntilAtLeastOneExists(hasText("Renamed Studio"), TIMEOUT)
-        compose.onNodeWithText("Paid on").assertExists()
-        assertEquals(paidAt, runBlocking { repository.getInvoice(id) }!!.paidAt)
+
+        // Mark Paid, confirmed in the dialog; the invoice is then read-only
+        compose.onNodeWithText("Mark paid").performScrollTo().performClick()
+        compose.onNode(hasText("Mark paid") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Paid on"), TIMEOUT)
+        assertNotNull(runBlocking { repository.getInvoice(id) }!!.paidAt)
+        compose.onNodeWithContentDescription("Edit invoice").assertDoesNotExist()
 
         // Back to the list, which shows the new name and Paid as text
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Invoices"), TIMEOUT)
         compose.onNodeWithText("Renamed Studio").assertExists()
         compose.onNodeWithText("Paid").assertExists()
+    }
+
+    @Test
+    fun savingADraftAfterPaymentIsRejectedAndKeepsTheStoredInvoice() {
+        val id = runBlocking {
+            repository.create(InvoiceInput("INV-200", "Sample Studio", 250_000, LocalDate.of(2027, 1, 15)))
+        }.let { (it as SaveResult.Saved).id }
+        compose.waitUntilAtLeastOneExists(hasText("Sample Studio"), TIMEOUT)
+        compose.onNodeWithText("Sample Studio").performClick()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("Edit invoice"), TIMEOUT)
+        compose.onNodeWithContentDescription("Edit invoice").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("2500.00") and hasSetTextAction(), TIMEOUT)
+        compose.onNode(hasText("2500.00") and hasSetTextAction()).performTextReplacement("2750")
+
+        // Payment is recorded while the draft is open.
+        val paid = runBlocking {
+            repository.markPaid(id)
+            repository.getInvoice(id)
+        }!!
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+
+        compose.waitUntilAtLeastOneExists(hasText("Your changes weren't saved.", substring = true), TIMEOUT)
+        compose.onNodeWithText("2750").assertExists()
+        assertNotNull(paid.paidAt)
+        assertEquals(250_000L, paid.amountCentavos)
+        assertEquals(paid, runBlocking { repository.getInvoice(id) })
+
+        // Back returns to the paid detail, without a discard question.
+        compose.onNodeWithText("Back").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Paid on"), TIMEOUT)
+        compose.onNodeWithText("₱2,500.00").assertExists()
     }
 
     @Test

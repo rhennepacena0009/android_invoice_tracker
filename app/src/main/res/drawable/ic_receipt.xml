@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon's receipt, as a 24dp glyph. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M5,3h14v18l-2.33,-1.5 -2.33,1.5 -2.34,-1.5 -2.33,1.5 -2.33,-1.5L5,21zM8,7v1.8h8V7zM8,11v1.8h8V11zM8,15v1.8h5V15z" />
+</vector>

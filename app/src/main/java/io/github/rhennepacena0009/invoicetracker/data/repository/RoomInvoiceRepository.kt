@@ -47,7 +47,12 @@ class RoomInvoiceRepository(
             amountCentavos = input.amountCentavos,
             dueDateEpochDay = input.dueDate.toEpochDay(),
         )
-        if (changed == 0) SaveResult.NotFound else SaveResult.Saved(id)
+        when {
+            changed == 1 -> SaveResult.Saved(id)
+            // Nothing changed: find out why instead of guessing.
+            dao.getById(id) == null -> SaveResult.NotFound
+            else -> SaveResult.AlreadyPaid
+        }
     }
 
     override suspend fun markPaid(id: Long): MarkPaidResult {

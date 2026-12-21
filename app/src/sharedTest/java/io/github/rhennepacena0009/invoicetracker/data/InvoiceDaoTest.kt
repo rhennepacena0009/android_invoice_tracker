@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,16 +66,29 @@ class InvoiceDaoTest {
     }
 
     @Test
-    fun updatingDetailsNeverChangesThePaidTimestamp() = runTest {
+    fun updatingAnUnpaidInvoiceChangesItsDetails() = runTest {
         val id = dao.insert(invoice(amount = 250_000))
-        dao.markPaid(id, nowMillis = 1_000)
 
-        val changed = dao.updateDetails(id, "INV-001", "Sample Studio", 275_000, dueDateEpochDay = 20_500)
+        assertEquals(1, dao.updateDetails(id, "INV-001", "Sample Studio", 275_000, dueDateEpochDay = 20_500))
 
-        assertEquals(1, changed)
         val stored = dao.getById(id)!!
         assertEquals(275_000L, stored.amountCentavos)
-        assertEquals(1_000L, stored.paidAtEpochMillis)
+        assertEquals(20_500L, stored.dueDateEpochDay)
+        assertNull(stored.paidAtEpochMillis)
+    }
+
+    @Test
+    fun updatingAPaidInvoiceChangesNothing() = runTest {
+        val id = dao.insert(invoice(amount = 250_000))
+        dao.markPaid(id, nowMillis = 1_000)
+        val paid = dao.getById(id)!!
+
+        val changed = dao.updateDetails(id, "INV-002", "Other", 275_000, dueDateEpochDay = 20_500)
+
+        assertEquals(0, changed)
+        assertEquals(paid, dao.getById(id))
+        assertEquals(250_000L, paid.amountCentavos)
+        assertEquals(1_000L, paid.paidAtEpochMillis)
     }
 
     @Test

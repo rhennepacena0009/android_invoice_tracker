@@ -23,6 +23,9 @@ interface InvoiceRepository {
 sealed interface SaveResult {
     data class Saved(val id: Long) : SaveResult
     data object DuplicateNumber : SaveResult
+
+    /** Paid invoices are read-only, so the edit was not written. */
+    data object AlreadyPaid : SaveResult
     data object NotFound : SaveResult
 }
 

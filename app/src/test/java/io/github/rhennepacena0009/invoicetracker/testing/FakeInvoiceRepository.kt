@@ -18,7 +18,7 @@ import java.time.Instant
 
 /**
  * In-memory repository that follows the same rules as the Room one (normalized unique numbers,
- * edits never touch paidAt, Mark Paid only once), plus switches to simulate storage failures.
+ * paid invoices can't be edited, Mark Paid only once), plus switches to simulate storage failures.
  */
 class FakeInvoiceRepository(
     private val now: Instant = Instant.parse("2026-12-19T03:00:00Z"),
@@ -71,6 +71,7 @@ class FakeInvoiceRepository(
 
     override suspend fun update(id: Long, input: InvoiceInput): SaveResult = write {
         val existing = invoices.value[id] ?: return@write SaveResult.NotFound
+        if (existing.isPaid) return@write SaveResult.AlreadyPaid
         val number = InvoiceNumber.normalize(input.invoiceNumber)
         if (invoices.value.values.any { it.id != id && it.invoiceNumber == number }) return@write SaveResult.DuplicateNumber
         invoices.update {

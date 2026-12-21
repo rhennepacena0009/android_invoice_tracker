@@ -37,7 +37,7 @@ class InvoiceEditorViewModelTest {
         viewModel.fill("inv-001", "Sample Studio", "2500", due)
         viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
 
-        assertTrue(viewModel.uiState.value.isFinished)
+        assertTrue(viewModel.uiState.value.isSaved)
         val stored = repository.stored(1)!!
         assertEquals("INV-001", stored.invoiceNumber)
         assertEquals(250_000L, stored.amountCentavos)
@@ -86,7 +86,7 @@ class InvoiceEditorViewModelTest {
         repository.failWrites = false
         viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
 
-        assertTrue(viewModel.uiState.value.isFinished)
+        assertTrue(viewModel.uiState.value.isSaved)
         assertEquals(250_050L, repository.stored(1)!!.amountCentavos)
     }
 
@@ -124,6 +124,35 @@ class InvoiceEditorViewModelTest {
     }
 
     @Test
+    fun `a saved invoice is shown before the screen closes, and can't be saved twice`() = runTest {
+        val viewModel = InvoiceEditorViewModel(invoiceId = null, repository)
+        viewModel.fill("INV-001", "Sample Studio", "2500", due)
+        viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertFalse(viewModel.uiState.value.isFinished)
+
+        viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
+        viewModel.onEvent(InvoiceEditorEvent.AmountChanged("999"))
+        assertEquals(1, repository.writeCount)
+        assertEquals("2500", viewModel.uiState.value.fields.amount)
+
+        viewModel.onEvent(InvoiceEditorEvent.SavedShown)
+        assertTrue(viewModel.uiState.value.isFinished)
+    }
+
+    @Test
+    fun `Back while the save is being shown closes at once, without a discard question`() = runTest {
+        val viewModel = InvoiceEditorViewModel(invoiceId = null, repository)
+        viewModel.fill("INV-001", "Sample Studio", "2500", due)
+        viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
+
+        viewModel.onEvent(InvoiceEditorEvent.BackClicked)
+
+        assertFalse(viewModel.uiState.value.showDiscardDialog)
+        assertTrue(viewModel.uiState.value.isFinished)
+    }
+
+    @Test
     fun `edit mode fills the form once from the stored invoice`() = runTest {
         repository.seed(invoice(id = 5, number = "INV-005", amount = 250_050))
         val viewModel = InvoiceEditorViewModel(invoiceId = 5, repository)
@@ -140,17 +169,59 @@ class InvoiceEditorViewModelTest {
     }
 
     @Test
-    fun `saving an edit keeps a payment recorded while the form was open`() = runTest {
+    fun `saving an edit to an unpaid invoice updates it and closes`() = runTest {
+        repository.seed(invoice(id = 5, amount = 250_000))
+        val viewModel = InvoiceEditorViewModel(invoiceId = 5, repository)
+        viewModel.onEvent(InvoiceEditorEvent.AmountChanged("2750"))
+
+        viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
+
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertEquals(275_000L, repository.stored(5)!!.amountCentavos)
+    }
+
+    @Test
+    fun `an already paid invoice opens read-only and never writes`() = runTest {
+        repository.seed(invoice(id = 5, paidAt = Instant.parse("2026-12-19T03:00:00Z")))
+        val viewModel = InvoiceEditorViewModel(invoiceId = 5, repository)
+
+        assertEquals(EditorLoadState.AlreadyPaid, viewModel.uiState.value.loadState)
+        viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
+        assertEquals(0, repository.writeCount)
+
+        viewModel.onEvent(InvoiceEditorEvent.BackClicked)
+        assertTrue(viewModel.uiState.value.isFinished)
+    }
+
+    @Test
+    fun `a draft saved after payment is rejected, stays visible, and can only be left`() = runTest {
         repository.seed(invoice(id = 5, amount = 250_000))
         val viewModel = InvoiceEditorViewModel(invoiceId = 5, repository)
         viewModel.onEvent(InvoiceEditorEvent.AmountChanged("2750"))
         repository.markPaid(5)
+        val paid = repository.stored(5)!!
 
         viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
 
-        val stored = repository.stored(5)!!
-        assertEquals(275_000L, stored.amountCentavos)
-        assertTrue(stored.isPaid)
+        val rejected = viewModel.uiState.value
+        assertTrue(rejected.rejectedAsPaid)
+        assertFalse(rejected.isSaving)
+        assertFalse(rejected.isFinished)
+        assertEquals("2750", rejected.fields.amount)
+        assertEquals(paid, repository.stored(5))
+        assertEquals(250_000L, paid.amountCentavos)
+
+        // Nothing more can be typed or saved.
+        val writes = repository.writeCount
+        viewModel.onEvent(InvoiceEditorEvent.AmountChanged("9"))
+        viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
+        assertEquals("2750", viewModel.uiState.value.fields.amount)
+        assertEquals(writes, repository.writeCount)
+
+        // "Keep editing" would be a false choice, so Back leaves directly.
+        viewModel.onEvent(InvoiceEditorEvent.BackClicked)
+        assertFalse(viewModel.uiState.value.showDiscardDialog)
+        assertTrue(viewModel.uiState.value.isFinished)
     }
 
     @Test

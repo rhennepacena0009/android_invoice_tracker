@@ -21,9 +21,9 @@ Launch → Invoice list
 
 | Screen | What it does |
 |---|---|
-| Invoice list | Number, client, amount, due date, and Paid/Unpaid as text. Sorted by due date. |
-| Add/Edit invoice | One shared form with an error under each field. A failed save keeps every entry. Leaving with unsaved changes asks first. |
-| Invoice detail | The full record, plus the paid date once recorded. Mark paid asks for confirmation. |
+| Invoice list | Number, client, amount, due date, and Paid, Unpaid, or Overdue as text. Sorted by due date and grouped by month, under the total still unpaid. Filters: All, Unpaid, Paid. |
+| Add/Edit invoice | One shared form with an error under each field. Save turns into a check once the invoice is stored; a failed save keeps every entry. Leaving with unsaved changes asks first. |
+| Invoice detail | The full record, plus the paid date once recorded. Mark paid asks for confirmation, and a paid invoice is read-only. |
 
 Phones show one screen at a time. Wide windows (tablets, unfolded foldables, desktop) show the list
 and the selected invoice side by side, and the selection survives rotating or folding.
@@ -42,9 +42,13 @@ and the selected invoice side by side, and the selection survives rotating or fo
   date in the phone's time zone.
 - **Private drafts.** A draft lives in the ViewModel, so it survives rotation. It is deliberately not
   written to saved instance state, so it is lost if Android kills the app in the background.
+- **Overdue is worked out, not stored.** An unpaid invoice is overdue from the day after its due date, by
+  the phone's calendar, and the label updates at midnight.
 - **Manual dependency injection** through one `AppContainer`.
 - **Migrations.** Schema v1 is exported to `app/schemas/`. There is no destructive fallback, so a
   schema change must ship with a tested migration.
+- **One fixed palette**, built from the launcher icon's blue, for light and dark themes. A unit test keeps
+  text contrast at 4.5:1 or better. Wallpaper colors are off by default so status colors stay consistent.
 - **Two-pane layout** uses Material 3 Adaptive's list-detail scaffold, which is still marked
   experimental and may need changes on upgrade.
 

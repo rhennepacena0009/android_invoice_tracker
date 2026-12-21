@@ -8,25 +8,28 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.rhennepacena0009.invoicetracker.data.repository.InvoiceRepository
 import io.github.rhennepacena0009.invoicetracker.data.repository.MarkPaidResult
 import io.github.rhennepacena0009.invoicetracker.model.Invoice
+import io.github.rhennepacena0009.invoicetracker.model.PaymentStatus
+import io.github.rhennepacena0009.invoicetracker.model.statusOn
 import io.github.rhennepacena0009.invoicetracker.ui.common.appContainer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 sealed interface DetailContent {
     data object Loading : DetailContent
     data object NotFound : DetailContent
     data object Failed : DetailContent
-    data class Loaded(val invoice: Invoice) : DetailContent
+    data class Loaded(val invoice: Invoice, val status: PaymentStatus) : DetailContent
 }
 
 data class InvoiceDetailUiState(
@@ -63,17 +66,16 @@ private data class MarkPaidActivity(
 class InvoiceDetailViewModel(
     private val invoiceId: Long,
     private val repository: InvoiceRepository,
+    today: Flow<LocalDate>,
 ) : ViewModel() {
 
     private val loadAttempt = MutableStateFlow(0)
     private val activity = MutableStateFlow(MarkPaidActivity())
 
     private val content = loadAttempt.flatMapLatest {
-        repository.observeInvoice(invoiceId)
-            .map<Invoice?, DetailContent> { invoice ->
-                if (invoice == null) DetailContent.NotFound else DetailContent.Loaded(invoice)
-            }
-            .catch { emit(DetailContent.Failed) }
+        combine<_, _, DetailContent>(repository.observeInvoice(invoiceId), today) { invoice, today ->
+            if (invoice == null) DetailContent.NotFound else DetailContent.Loaded(invoice, invoice.statusOn(today))
+        }.catch { emit(DetailContent.Failed) }
     }
 
     val uiState: StateFlow<InvoiceDetailUiState> = combine(content, activity) { content, activity ->
@@ -128,7 +130,7 @@ class InvoiceDetailViewModel(
 
     companion object {
         fun factory(invoiceId: Long): ViewModelProvider.Factory = viewModelFactory {
-            initializer { InvoiceDetailViewModel(invoiceId, appContainer.invoiceRepository) }
+            initializer { InvoiceDetailViewModel(invoiceId, appContainer.invoiceRepository, appContainer.today) }
         }
     }
 }

@@ -7,10 +7,29 @@
     <string name="action_retry">Retry</string>
     <string name="status_paid">Paid</string>
     <string name="status_unpaid">Unpaid</string>
+    <string name="status_overdue">Overdue</string>
     <string name="invoice_due_on">Due %1$s</string>
 
     <!-- Invoice list -->
     <string name="invoice_list_title">Invoices</string>
+    <string name="summary_total_unpaid">Total unpaid</string>
+    <plurals name="summary_unpaid_count">
+        <item quantity="one">%1$d of %2$d invoice</item>
+        <item quantity="other">%1$d of %2$d invoices</item>
+    </plurals>
+    <!-- The non-breaking space keeps the number and the word on one line. -->
+    <plurals name="summary_overdue_count">
+        <item quantity="one">%1$d\u00A0overdue</item>
+        <item quantity="other">%1$d\u00A0overdue</item>
+    </plurals>
+    <!-- Joins the two counts above, e.g. "26 of 40 invoices · 3 overdue" -->
+    <string name="summary_with_overdue">%1$s · %2$s</string>
+    <string name="filter_all">All</string>
+    <!-- A filter name and how many invoices it shows, e.g. "Unpaid (12)" -->
+    <string name="filter_with_count">%1$s (%2$d)</string>
+    <string name="filter_no_unpaid">No unpaid invoices</string>
+    <string name="filter_no_paid">No paid invoices</string>
+    <string name="summary_all_paid">Everything is paid</string>
     <string name="invoice_list_empty">No invoices yet</string>
     <string name="invoice_list_empty_hint">Tap New invoice to create your first one.</string>
     <string name="invoice_list_error">Couldn\'t load invoices.</string>
@@ -43,9 +62,12 @@
     <string name="action_choose_due_date">Choose due date</string>
     <string name="action_save">Save</string>
     <string name="action_saving">Saving…</string>
+    <string name="action_saved">Saved</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_ok">OK</string>
     <string name="save_failed">Couldn\'t save. Your entries are kept, so you can try Save again.</string>
+    <string name="invoice_paid_read_only">This invoice is paid and can’t be edited</string>
+    <string name="save_rejected_paid">Your changes weren\'t saved. This invoice was marked paid while you were editing, so it can no longer be changed.</string>
     <string name="error_invoice_number_required">Enter an invoice number.</string>
     <string name="error_invoice_number_duplicate">Another invoice already uses this number.</string>
     <string name="error_client_name_required">Enter the client\'s name.</string>
@@ -63,9 +85,7 @@
     <!-- Detail -->
     <string name="detail_title">Invoice</string>
     <string name="detail_placeholder">Select an invoice to see its details.</string>
-    <string name="detail_status">Status</string>
     <string name="detail_client">Client</string>
-    <string name="detail_amount">Amount</string>
     <string name="detail_due_date">Due date</string>
     <string name="detail_paid_on">Paid on</string>
     <string name="action_edit_invoice">Edit invoice</string>

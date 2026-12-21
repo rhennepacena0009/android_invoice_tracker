@@ -113,16 +113,27 @@ class RoomInvoiceRepositoryTest {
     }
 
     @Test
-    fun savingADraftOpenedBeforePaymentKeepsThePayment() = runTest {
+    fun savingADraftOpenedBeforePaymentIsRejectedAndChangesNothing() = runTest {
         val id = (repository.create(input(amount = 250_000)) as SaveResult.Saved).id
         val draft = repository.getInvoice(id)!! // editor opens with the unpaid record
+        val paymentTime = clock.instant()
         repository.markPaid(id) // payment recorded while the draft is open
+        clock.instant = paymentTime.plusSeconds(3_600)
 
-        repository.update(id, input(number = draft.invoiceNumber, amount = 275_000))
+        val result = repository.update(id, input(number = draft.invoiceNumber, amount = 275_000))
 
-        val stored = repository.getInvoice(id)!!
-        assertEquals(275_000L, stored.amountCentavos)
-        assertEquals(clock.instant(), stored.paidAt)
+        assertEquals(SaveResult.AlreadyPaid, result)
+        assertEquals(draft.copy(paidAt = paymentTime), repository.getInvoice(id))
+    }
+
+    @Test
+    fun editingAPaidInvoiceToATakenNumberReportsAlreadyPaidNotDuplicate() = runTest {
+        repository.create(input(number = "INV-001"))
+        val paid = repository.create(input(number = "INV-002")) as SaveResult.Saved
+        repository.markPaid(paid.id)
+
+        assertEquals(SaveResult.AlreadyPaid, repository.update(paid.id, input(number = "INV-001")))
+        assertEquals("INV-002", repository.getInvoice(paid.id)!!.invoiceNumber)
     }
 
     @Test

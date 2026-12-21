@@ -31,16 +31,16 @@ interface InvoiceDao {
     suspend fun insert(invoice: InvoiceEntity): Long
 
     /**
-     * Updates only the user-editable fields. paidAtEpochMillis is deliberately not part of this
-     * statement, so saving an edit can never undo or overwrite a recorded payment.
-     * @return the number of rows changed (0 means the invoice no longer exists).
+     * Updates only the user-editable fields, and only while the invoice is unpaid. The paid check is
+     * part of the statement itself, so an editor opened before payment can't save after it.
+     * @return 1 if the invoice was updated, 0 if it is already paid or is missing.
      */
     @Query(
         """
         UPDATE invoices
         SET invoiceNumber = :invoiceNumber, clientName = :clientName,
             amountCentavos = :amountCentavos, dueDateEpochDay = :dueDateEpochDay
-        WHERE id = :id
+        WHERE id = :id AND paidAtEpochMillis IS NULL
         """,
     )
     suspend fun updateDetails(

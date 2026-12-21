@@ -1,6 +1,7 @@
 package io.github.rhennepacena0009.invoicetracker.ui
 
 import io.github.rhennepacena0009.invoicetracker.model.Invoice
+import io.github.rhennepacena0009.invoicetracker.model.PaymentStatus
 import io.github.rhennepacena0009.invoicetracker.testing.FakeInvoiceRepository
 import io.github.rhennepacena0009.invoicetracker.testing.MainDispatcherRule
 import io.github.rhennepacena0009.invoicetracker.ui.detail.DetailContent
@@ -9,6 +10,7 @@ import io.github.rhennepacena0009.invoicetracker.ui.detail.InvoiceDetailUiState
 import io.github.rhennepacena0009.invoicetracker.ui.detail.InvoiceDetailViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -32,6 +34,7 @@ class InvoiceDetailViewModelTest {
 
     private val paymentTime = Instant.parse("2026-12-19T03:00:00Z")
     private val repository = FakeInvoiceRepository(now = paymentTime)
+    private val today = MutableStateFlow(LocalDate.of(2027, 1, 1))
     private val unpaid = Invoice(7, "INV-007", "Sample Studio", 250_050, LocalDate.of(2027, 1, 15), paidAt = null)
 
     @Test
@@ -39,7 +42,7 @@ class InvoiceDetailViewModelTest {
         repository.seed(unpaid)
         val viewModel = subscribedViewModel()
 
-        assertEquals(DetailContent.Loaded(unpaid), viewModel.uiState.value.content)
+        assertEquals(DetailContent.Loaded(unpaid, PaymentStatus.Unpaid), viewModel.uiState.value.content)
         assertTrue(viewModel.uiState.value.canMarkPaid)
     }
 
@@ -153,8 +156,20 @@ class InvoiceDetailViewModelTest {
         assertEquals("Renamed Client", (viewModel.uiState.value.content as DetailContent.Loaded).invoice.clientName)
     }
 
+    @Test
+    fun `an open invoice turns overdue the day after its due date`() = runTest {
+        repository.seed(unpaid) // due Jan 15
+        today.value = LocalDate.of(2027, 1, 15)
+        val viewModel = subscribedViewModel()
+        assertEquals(PaymentStatus.Unpaid, (viewModel.uiState.value.content as DetailContent.Loaded).status)
+
+        today.value = LocalDate.of(2027, 1, 16)
+
+        assertEquals(PaymentStatus.Overdue, (viewModel.uiState.value.content as DetailContent.Loaded).status)
+    }
+
     private fun TestScope.subscribedViewModel(): InvoiceDetailViewModel {
-        val viewModel = InvoiceDetailViewModel(invoiceId = 7, repository = repository)
+        val viewModel = InvoiceDetailViewModel(invoiceId = 7, repository = repository, today = today)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
         return viewModel
     }

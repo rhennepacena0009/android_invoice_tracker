@@ -1,15 +1,19 @@
 package io.github.rhennepacena0009.invoicetracker.ui.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,9 +27,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -54,9 +64,11 @@ import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormFields
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceNumberError
 import io.github.rhennepacena0009.invoicetracker.ui.common.BackTopAppBar
 import io.github.rhennepacena0009.invoicetracker.ui.common.CenteredContent
+import io.github.rhennepacena0009.invoicetracker.ui.common.MaxSheetWidth
 import io.github.rhennepacena0009.invoicetracker.ui.common.StatusMessage
 import io.github.rhennepacena0009.invoicetracker.ui.format.formatDate
 import io.github.rhennepacena0009.invoicetracker.ui.theme.InvoiceTrackerTheme
+import io.github.rhennepacena0009.invoicetracker.ui.theme.tabularFigures
 import java.time.LocalDate
 
 @Composable
@@ -79,7 +91,7 @@ fun InvoiceEditorScreen(
     modifier: Modifier = Modifier,
 ) {
     // Only intercept system Back when there is something to lose; otherwise predictive back works as usual.
-    BackHandler(enabled = (state.hasUnsavedChanges || state.isSaving) && !state.isFinished) {
+    BackHandler(enabled = (state.hasUnsavedChanges || state.isSaving || state.isSaved) && !state.isFinished) {
         onEvent(InvoiceEditorEvent.BackClicked)
     }
 
@@ -92,11 +104,18 @@ fun InvoiceEditorScreen(
             )
         },
     ) { innerPadding ->
-        CenteredContent(Modifier.padding(innerPadding)) {
+        CenteredContent(Modifier.padding(innerPadding), maxWidth = MaxSheetWidth) {
             when (state.loadState) {
                 EditorLoadState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 EditorLoadState.NotFound -> StatusMessage(
                     title = stringResource(R.string.invoice_not_found),
+                    actionLabel = stringResource(R.string.action_back),
+                    onAction = { onEvent(InvoiceEditorEvent.BackClicked) },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                EditorLoadState.AlreadyPaid -> StatusMessage(
+                    title = stringResource(R.string.invoice_paid_read_only),
+                    icon = R.drawable.ic_lock,
                     actionLabel = stringResource(R.string.action_back),
                     onAction = { onEvent(InvoiceEditorEvent.BackClicked) },
                     modifier = Modifier.align(Alignment.Center),
@@ -135,57 +154,69 @@ fun InvoiceEditorScreen(
 private fun InvoiceForm(state: InvoiceEditorUiState, onEvent: (InvoiceEditorEvent) -> Unit) {
     val fields = state.fields
     val errors = state.errors
-    val enabled = !state.isSaving
+    val enabled = !state.isSaving && !state.isSaved && !state.rejectedAsPaid
 
     Column(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
             .imePadding()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        OutlinedTextField(
-            value = fields.invoiceNumber,
-            onValueChange = { onEvent(InvoiceEditorEvent.InvoiceNumberChanged(it)) },
-            label = { Text(stringResource(R.string.field_invoice_number)) },
-            isError = errors.invoiceNumber != null,
-            supportingText = errors.invoiceNumber?.let { { Text(stringResource(it.messageRes())) } },
-            singleLine = true,
-            enabled = enabled,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = fields.clientName,
-            onValueChange = { onEvent(InvoiceEditorEvent.ClientNameChanged(it)) },
-            label = { Text(stringResource(R.string.field_client_name)) },
-            isError = errors.clientName != null,
-            supportingText = errors.clientName?.let { { Text(stringResource(it.messageRes())) } },
-            singleLine = true,
-            enabled = enabled,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = fields.amount,
-            onValueChange = { onEvent(InvoiceEditorEvent.AmountChanged(it)) },
-            label = { Text(stringResource(R.string.field_amount)) },
-            prefix = { Text(stringResource(R.string.peso_sign)) },
-            isError = errors.amount != null,
-            supportingText = {
-                Text(stringResource(errors.amount?.messageRes() ?: R.string.field_amount_hint))
-            },
-            singleLine = true,
-            enabled = enabled,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        DueDateField(
-            dueDate = fields.dueDate,
-            error = errors.dueDate,
-            enabled = enabled,
-            onDateSelected = { onEvent(InvoiceEditorEvent.DueDateSelected(it)) },
-        )
+        // The same paper as the invoice it becomes.
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = fields.invoiceNumber,
+                    onValueChange = { onEvent(InvoiceEditorEvent.InvoiceNumberChanged(it)) },
+                    label = { Text(stringResource(R.string.field_invoice_number)) },
+                    isError = errors.invoiceNumber != null,
+                    supportingText = errors.invoiceNumber?.let { { Text(stringResource(it.messageRes())) } },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    colors = formFieldColors(),
+                    enabled = enabled,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = fields.clientName,
+                    onValueChange = { onEvent(InvoiceEditorEvent.ClientNameChanged(it)) },
+                    label = { Text(stringResource(R.string.field_client_name)) },
+                    isError = errors.clientName != null,
+                    supportingText = errors.clientName?.let { { Text(stringResource(it.messageRes())) } },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    colors = formFieldColors(),
+                    enabled = enabled,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = fields.amount,
+                    onValueChange = { onEvent(InvoiceEditorEvent.AmountChanged(it)) },
+                    label = { Text(stringResource(R.string.field_amount)) },
+                    prefix = { Text(stringResource(R.string.peso_sign), style = MaterialTheme.typography.headlineSmall) },
+                    textStyle = MaterialTheme.typography.headlineSmall.tabularFigures,
+                    isError = errors.amount != null,
+                    supportingText = {
+                        Text(stringResource(errors.amount?.messageRes() ?: R.string.field_amount_hint))
+                    },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    colors = formFieldColors(),
+                    enabled = enabled,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DueDateField(
+                    dueDate = fields.dueDate,
+                    error = errors.dueDate,
+                    enabled = enabled,
+                    onDateSelected = { onEvent(InvoiceEditorEvent.DueDateSelected(it)) },
+                )
+            }
+        }
 
         if (state.saveFailed) {
             Text(
@@ -195,24 +226,65 @@ private fun InvoiceForm(state: InvoiceEditorUiState, onEvent: (InvoiceEditorEven
             )
         }
 
+        if (state.rejectedAsPaid) {
+            Text(
+                text = stringResource(R.string.save_rejected_paid),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            Button(
+                onClick = { onEvent(InvoiceEditorEvent.BackClicked) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            ) {
+                Text(stringResource(R.string.action_back), style = MaterialTheme.typography.titleMedium)
+            }
+            return@Column
+        }
+
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { onEvent(InvoiceEditorEvent.BackClicked) }, enabled = enabled) {
-                Text(stringResource(R.string.action_cancel))
-            }
-            Button(onClick = { onEvent(InvoiceEditorEvent.SaveClicked) }, enabled = enabled) {
-                if (state.isSaving) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(stringResource(R.string.action_saving), Modifier.padding(start = 8.dp))
-                } else {
-                    Text(stringResource(R.string.action_save))
+            // Nothing left to cancel once saved; making room also centers the check.
+            // It fades before it shrinks, so the word isn't seen being cut off.
+            AnimatedVisibility(
+                visible = !state.isSaved,
+                exit = fadeOut(tween(durationMillis = 100)) + shrinkHorizontally(tween(durationMillis = 200, delayMillis = 100)),
+            ) {
+                TextButton(
+                    onClick = { onEvent(InvoiceEditorEvent.BackClicked) },
+                    enabled = enabled,
+                    modifier = Modifier.padding(end = 8.dp).heightIn(min = 56.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel), maxLines = 1, softWrap = false)
                 }
             }
+            SaveButton(
+                status = when {
+                    state.isSaved -> SaveStatus.Saved
+                    state.isSaving -> SaveStatus.Saving
+                    else -> SaveStatus.Idle
+                },
+                enabled = enabled,
+                onClick = { onEvent(InvoiceEditorEvent.SaveClicked) },
+                onSavedShown = { onEvent(InvoiceEditorEvent.SavedShown) },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
+}
+
+/** Locked fields keep readable text: a draft that couldn't be saved is still worth reading. */
+@Composable
+private fun formFieldColors(): TextFieldColors {
+    val locked = MaterialTheme.colorScheme.onSurfaceVariant
+    return OutlinedTextFieldDefaults.colors(
+        disabledTextColor = locked,
+        disabledLabelColor = locked,
+        disabledPrefixColor = locked,
+        disabledSupportingTextColor = locked,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -245,6 +317,8 @@ private fun DueDateField(
         enabled = enabled,
         interactionSource = interactionSource,
         singleLine = true,
+        shape = MaterialTheme.shapes.small,
+        colors = formFieldColors(),
         modifier = Modifier.fillMaxWidth(),
     )
 

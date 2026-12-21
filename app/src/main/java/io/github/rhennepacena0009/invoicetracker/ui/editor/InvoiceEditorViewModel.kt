@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-enum class EditorLoadState { Loading, Ready, NotFound, Failed }
+enum class EditorLoadState { Loading, Ready, NotFound, AlreadyPaid, Failed }
 
 data class InvoiceEditorUiState(
     val isEditing: Boolean,
@@ -30,14 +30,20 @@ data class InvoiceEditorUiState(
     val fields: InvoiceFormFields = InvoiceFormFields(),
     val errors: InvoiceFormErrors = InvoiceFormErrors(),
     val isSaving: Boolean = false,
+    /** Stored. The screen stays open just long enough to show it. */
+    val isSaved: Boolean = false,
     val saveFailed: Boolean = false,
+    /** The invoice was paid while this draft was open. The draft stays visible but can't be changed or saved. */
+    val rejectedAsPaid: Boolean = false,
     val showDiscardDialog: Boolean = false,
-    /** True once the screen should close: after a save, or after leaving without changes. */
+    /** True once the screen should close: after a save has been shown, or after leaving without changes. */
     val isFinished: Boolean = false,
     /** What the form held when it opened; used to detect unsaved changes. */
     val initialFields: InvoiceFormFields = InvoiceFormFields(),
 ) {
-    val hasUnsavedChanges: Boolean get() = loadState == EditorLoadState.Ready && fields != initialFields
+    /** False once rejected as paid: those changes can no longer be saved, so there is no choice to offer. */
+    val hasUnsavedChanges: Boolean
+        get() = loadState == EditorLoadState.Ready && !rejectedAsPaid && !isSaved && fields != initialFields
 }
 
 sealed interface InvoiceEditorEvent {
@@ -46,6 +52,7 @@ sealed interface InvoiceEditorEvent {
     data class AmountChanged(val value: String) : InvoiceEditorEvent
     data class DueDateSelected(val date: LocalDate) : InvoiceEditorEvent
     data object SaveClicked : InvoiceEditorEvent
+    data object SavedShown : InvoiceEditorEvent
     data object BackClicked : InvoiceEditorEvent
     data object DiscardConfirmed : InvoiceEditorEvent
     data object DiscardDismissed : InvoiceEditorEvent
@@ -92,6 +99,7 @@ class InvoiceEditorViewModel(
                 { it.copy(dueDate = null) },
             )
             InvoiceEditorEvent.SaveClicked -> save()
+            InvoiceEditorEvent.SavedShown -> state.update { if (it.isSaved) it.copy(isFinished = true) else it }
             InvoiceEditorEvent.BackClicked -> state.update { current ->
                 when {
                     current.isSaving -> current // let the in-flight write finish
@@ -121,6 +129,10 @@ class InvoiceEditorViewModel(
                 state.update { it.copy(loadState = EditorLoadState.NotFound) }
                 return@launch
             }
+            if (invoice.isPaid) {
+                state.update { it.copy(loadState = EditorLoadState.AlreadyPaid) }
+                return@launch
+            }
             val fields = InvoiceFormFields(
                 invoiceNumber = invoice.invoiceNumber,
                 clientName = invoice.clientName,
@@ -136,14 +148,14 @@ class InvoiceEditorViewModel(
         clearError: (InvoiceFormErrors) -> InvoiceFormErrors,
     ) {
         state.update {
-            if (it.isSaving) it
+            if (it.isSaving || it.isSaved || it.rejectedAsPaid) it
             else it.copy(fields = change(it.fields), errors = clearError(it.errors), saveFailed = false)
         }
     }
 
     private fun save() {
         val current = state.value
-        if (current.isSaving || current.loadState != EditorLoadState.Ready) return
+        if (current.isSaving || current.isSaved || current.rejectedAsPaid || current.loadState != EditorLoadState.Ready) return
 
         val input = when (val validation = InvoiceFormValidator.validate(current.fields)) {
             is FormValidation.Invalid -> {
@@ -166,11 +178,12 @@ class InvoiceEditorViewModel(
             }
             state.update {
                 when (result) {
-                    is SaveResult.Saved -> it.copy(isFinished = true) // stays "saving" until the screen closes
+                    is SaveResult.Saved -> it.copy(isSaving = false, isSaved = true)
                     SaveResult.DuplicateNumber -> it.copy(
                         isSaving = false,
                         errors = it.errors.copy(invoiceNumber = InvoiceNumberError.Duplicate),
                     )
+                    SaveResult.AlreadyPaid -> it.copy(isSaving = false, rejectedAsPaid = true)
                     SaveResult.NotFound -> it.copy(isSaving = false, loadState = EditorLoadState.NotFound)
                 }
             }

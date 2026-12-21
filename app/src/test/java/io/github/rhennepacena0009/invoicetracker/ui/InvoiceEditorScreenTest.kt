@@ -1,16 +1,22 @@
 package io.github.rhennepacena0009.invoicetracker.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormErrors
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormFields
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceNumberError
+import io.github.rhennepacena0009.invoicetracker.ui.editor.EditorLoadState
 import io.github.rhennepacena0009.invoicetracker.ui.editor.InvoiceEditorEvent
 import io.github.rhennepacena0009.invoicetracker.ui.editor.InvoiceEditorScreen
 import io.github.rhennepacena0009.invoicetracker.ui.editor.InvoiceEditorUiState
@@ -45,10 +51,65 @@ class InvoiceEditorScreenTest {
     }
 
     @Test
+    fun `once saved, the button says so and reports back only after its check was shown`() {
+        compose.mainClock.autoAdvance = false
+        val events = render(InvoiceEditorUiState(isEditing = false, fields = filled, isSaved = true))
+
+        compose.mainClock.advanceTimeBy(400)
+        compose.onNode(hasText("Saved") and hasClickAction()).assertIsNotEnabled()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        assertEquals(emptyList<InvoiceEditorEvent>(), events)
+
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(listOf<InvoiceEditorEvent>(InvoiceEditorEvent.SavedShown), events)
+    }
+
+    @Test
+    fun `a save that fails brings the Save button back`() {
+        var state by mutableStateOf(InvoiceEditorUiState(isEditing = false, fields = filled, isSaving = true))
+        val events = mutableListOf<InvoiceEditorEvent>()
+        compose.setContent {
+            InvoiceTrackerTheme { InvoiceEditorScreen(state = state, onEvent = { events += it }) }
+        }
+        compose.mainClock.advanceTimeBy(500)
+
+        state = state.copy(isSaving = false, saveFailed = true)
+
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        assertEquals(listOf<InvoiceEditorEvent>(InvoiceEditorEvent.SaveClicked), events)
+    }
+
+    @Test
     fun `a failed save explains that entries are kept`() {
         render(InvoiceEditorUiState(isEditing = false, fields = filled, saveFailed = true))
 
-        compose.onNodeWithText("Couldn't save. Your entries are kept, so you can try Save again.").assertIsDisplayed()
+        compose.onNodeWithText("Couldn't save. Your entries are kept, so you can try Save again.")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `an already paid invoice shows the reason and a way back instead of a form`() {
+        val events = render(InvoiceEditorUiState(isEditing = true, loadState = EditorLoadState.AlreadyPaid))
+
+        compose.onNodeWithText("This invoice is paid and can’t be edited").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("Save").assertDoesNotExist()
+        compose.onNodeWithText("Back").performClick()
+
+        assertEquals(listOf<InvoiceEditorEvent>(InvoiceEditorEvent.BackClicked), events)
+    }
+
+    @Test
+    fun `a draft rejected as paid stays visible, explains why, and offers only a way back`() {
+        val events = render(InvoiceEditorUiState(isEditing = true, fields = filled.copy(amount = "2750"), rejectedAsPaid = true))
+
+        compose.onNodeWithText("2750").assertIsNotEnabled()
+        compose.onNodeWithText("Your changes weren't saved.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Save").assertDoesNotExist()
+        compose.onNodeWithText("Back").performScrollTo().performClick()
+
+        assertEquals(listOf<InvoiceEditorEvent>(InvoiceEditorEvent.BackClicked), events)
     }
 
     @Test

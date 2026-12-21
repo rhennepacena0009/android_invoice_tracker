@@ -84,7 +84,7 @@ class TwoPaneFlowTest {
     }
 
     private fun create(number: String, client: String, centavos: Long): Long = runBlocking {
-        (repository.create(InvoiceInput(number, client, centavos, LocalDate.of(2027, 1, 15))) as SaveResult.Saved).id
+        (repository.create(InvoiceInput(number, client, centavos, LocalDate.now().plusMonths(1))) as SaveResult.Saved).id
     }
 
     private fun row(client: String) = hasText(client) and hasClickAction()
