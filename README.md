@@ -5,12 +5,13 @@ A native Android portfolio app for a small business that bills in Philippine pes
 outstanding, overdue, and collected this month, and works entirely offline. Kotlin, Jetpack
 Compose, Room, one app module, fictional data only.
 
-Recording a payment only updates the records on the phone; it does not move money. Login, sync,
-analytics, PDFs, invoice delivery, deletes, refunds, and multiple currencies are out of scope.
+Recording a payment only updates the records on the phone; it does not move money. Login, live
+sync, analytics, PDFs, invoice delivery, deletes, and multiple currencies are out of scope. Mistakes
+are corrected by appending, never by editing history: a payment is reversed, an invoice is voided.
 
-> **Status (v1.1, Collection Management):** all features pass the local JVM and Robolectric test
-> suite and lint. Nothing has been run on a physical phone or emulator yet; see
-> [Not yet run](#not-yet-run).
+> **Status (v1.2, Safety and Corrections):** all features pass the local JVM and Robolectric test
+> suite and lint, and the debug, release, benchmark and device-test APKs build. Nothing has been run
+> on a physical phone or emulator yet; see [Not yet run](#not-yet-run).
 
 ## The problem
 
@@ -23,16 +24,20 @@ are past due. This app keeps one exact ledger per invoice and derives everything
 ```text
 Launch → Invoice list (totals, search, filters, sort)
   ├─ New invoice → Form → Save → List
+  ├─ ⋮ Backup and restore → Save backup (optional password) / Restore from file / Undo last restore
   └─ Open invoice → Detail (receipt, payment history)
-       ├─ Edit → Form → Save → Detail          (only while no payment is recorded)
-       ├─ Record partial payment → Amount → Detail
-       └─ Mark paid → Confirm exact balance → Detail
+       ├─ Edit → Form → Save → Detail          (only while no payment counts)
+       ├─ Record partial payment → Amount, method, reference, note → Detail
+       ├─ Mark paid → Confirm exact balance (method, reference, note) → Detail
+       ├─ Reverse a payment → Reason → Detail  (stays in the history, no longer counts)
+       └─ ⋮ Void invoice → Reason → Detail     (only with no payment counting; final)
 ```
 
 | Screen | What it does |
 |---|---|
-| Invoice list | **Outstanding** total and count, **Overdue** (a part of outstanding), and **Collected this month**. Search by invoice number or client. Filters: All, Unpaid, Overdue, Paid, each with a count. Sort by due date (grouped by month), amount due, client, or recently added. Each row shows the balance still owed and a text status: Unpaid, Partly paid, Overdue, or Paid. Loading, empty, no-match, and retryable error states. |
-| Invoice detail | A receipt with the total, paid so far, and balance due (or the paid date), plus the full payment history. **Mark paid** records exactly the remaining balance. **Record partial payment** accepts any amount up to the balance. |
+| Invoice list | **Outstanding** total and count, **Overdue** (a part of outstanding), and **Collected this month**. Search by invoice number or client. Filters: All, Unpaid, Overdue, Paid, each with a count. Sort by due date (grouped by month), amount due, client, or recently added. Each row shows the balance still owed and a text status: Unpaid, Partly paid, Overdue, Paid, or Void (struck through, listed only under All, left out of every total). Loading, empty, no-match, and retryable error states. |
+| Invoice detail | A receipt with the total, paid so far, and balance due (or the paid date), plus the full payment history. **Mark paid** records exactly the remaining balance. **Record partial payment** accepts any amount up to the balance. Both can note how it was paid (Cash, GCash, Maya, Bank transfer, Cheque, Other), a reference number and a note. **Reverse** marks a mistaken payment as reversed, with a reason. **Void invoice** (⋮ menu) takes an unpaid invoice out of the totals, with a reason. |
+| Backup and restore | Saves every invoice, payment, reversal and void to one file the user picks (Storage Access Framework), with an optional password. Restores from such a file after showing what it holds, and keeps what was on the phone so the last restore can be undone. |
 | Add/Edit invoice | One form with an error under each field. Save turns into a check once stored; a failed save keeps every entry; leaving with unsaved changes asks first. Once any payment exists, the invoice's details are locked. |
 
 Phones show one screen at a time. Wide windows show the list and the selected invoice side by side.
@@ -45,6 +50,10 @@ and fictional data. They are not captures from a phone, which hasn't been tested
 | List | Dark | Payment history | Overpayment error |
 |---|---|---|---|
 | ![Invoice list](docs/screenshots/list.png) | ![Invoice list, dark](docs/screenshots/list-dark.png) | ![Invoice detail with payments](docs/screenshots/detail-payments.png) | ![Record payment dialog rejecting an overpayment](docs/screenshots/record-payment-error.png) |
+
+| Reversed payment in history | Reverse dialog | Void invoice | Backup and restore |
+|---|---|---|---|
+| ![Payment history with method, reference and a reversed payment](docs/screenshots/detail-reversal.png) | ![Reverse payment dialog asking for a reason](docs/screenshots/reverse-payment-dialog.png) | ![A void invoice with its date and reason](docs/screenshots/detail-void.png) | ![Backup and restore screen](docs/screenshots/backup.png) |
 
 At 320 dp with 200% text, rows and receipt lines stack instead of squeezing names or splitting
 amounts: [list](docs/screenshots/list-320dp-200pct-text.png),
@@ -75,17 +84,23 @@ SQLite: invoices.db (app-private storage)
   paid inside the current month's window, so the totals and rows come from one consistent snapshot.
   Search, filter, and sort run in memory on that snapshot, and totals ignore the active filter.
 
-### Data model (schema v2)
+### Data model (schema v3)
 
 | Table | Columns | Notes |
 |---|---|---|
-| `invoices` | `id` PK, `invoiceNumber` (unique, normalized), `clientName`, `amountCentavos`, `dueDateEpochDay` | No status column: status is derived. |
-| `payments` | `id` PK, `invoiceId` FK → `invoices.id` (RESTRICT), `amountCentavos`, `recordedAtEpochMillis`, `requestId` (unique) | Append-only. Indexed on `invoiceId`. |
+| `invoices` | `id` PK, `uid` (unique), `invoiceNumber` (unique, normalized), `clientName`, `amountCentavos`, `dueDateEpochDay`, `updatedAtEpochMillis`, `voidedAtEpochMillis`, `voidReason` | No status column: status is derived. |
+| `payments` | `id` PK, `uid` (unique), `invoiceId` FK → `invoices.id` (RESTRICT), `amountCentavos`, `recordedAtEpochMillis`, `requestId` (unique), `method`, `reference`, `note` | Append-only. Indexed on `invoiceId`. |
+| `payment_reversals` | `id` PK, `uid` (unique), `paymentId` FK → `payments.id` (RESTRICT, unique), `reversedAtEpochMillis`, `reason`, `requestId` (unique) | Append-only. At most one per payment. |
 
-Status is derived, never stored:
+`uid` is a random permanent ID that never changes, unlike the row `id`, so records can later be
+matched across phones. `updatedAtEpochMillis` records the last change to an invoice's details.
 
-| Condition (paid = sum of payments) | Status |
+A payment **counts** (is active) when it has no reversal. Every sum, status and total uses active
+payments only. Status is derived, never stored:
+
+| Condition (paid = sum of active payments) | Status |
 |---|---|
+| invoice is void | Void (wins over everything; owes nothing) |
 | paid ≥ total | Paid (never overdue) |
 | due date before today's local date | Overdue (includes partly paid) |
 | 0 < paid < total | Partly paid |
@@ -116,6 +131,13 @@ anywhere in the money path. Formatting to `₱1,234.56` happens only at the UI e
    draft visible.
 5. **Invalid amounts are rejected with a reason:** blank, malformed, more than two decimals, zero,
    or more than the balance ("Enter at most ₱X, the balance still owed").
+6. **Corrections append, never rewrite.** Reversing a payment adds a `payment_reversals` row with a
+   reason; the payment stays in the history, struck through. A payment is reversed at most once (a
+   unique index), and a retry reuses the dialog's request ID. Reversing every payment unlocks the
+   invoice's details again.
+7. **Void is for invoices with no payment counting, and is final.** It needs a reason, is checked
+   inside the same write, and can't be undone. A void invoice keeps its number, so the number is
+   never reused; it takes no payments or edits and leaves every total.
 
 ## Migration from v1
 
@@ -132,6 +154,36 @@ no destructive fallback, so a schema change without a migration fails rather tha
 `MigrationTest` builds a real v1 database from the exported `1.json` and checks every mapped value,
 including the timestamp to the millisecond. It then runs `runMigrationsAndValidate` against `2.json`
 and confirms the migrated data still enforces the payment rules.
+
+### v2 → v3
+
+`MIGRATION_2_3` only adds columns and a table, so no row is rewritten. Each existing invoice and
+payment gets its own random `uid` (`lower(hex(randomblob(16)))`), invoices get
+`updatedAtEpochMillis = 0` (unknown), and the new payment details stay empty. `MigrationTest` checks
+that every row and balance survives, that the uids are distinct, and that a v1 database upgrades
+straight to v3.
+
+## Backup and restore
+
+The app has no cloud sync. Moving data to another phone, or keeping a copy off the phone, goes
+through a backup file the user saves wherever they choose (Downloads, Google Drive, a computer).
+
+- **Format.** One JSON file: `{format, formatVersion: 1, encryption, payload}`. The payload holds
+  every invoice, payment and reversal row, the app version and the export time. Files over 64 MB,
+  other formats, and newer format versions are refused with a reason instead of being half read.
+- **Password (optional).** With a password, the payload is encrypted with AES-256-GCM using a key
+  from PBKDF2-HMAC-SHA256 (600,000 iterations, random 16-byte salt, random 12-byte IV). A wrong
+  password and a changed byte both fail the GCM check, so the file is never read as garbage.
+  **Without a password the file is plain text**, and anyone who gets it can read every client name
+  and amount. There is no password recovery: a forgotten password means that backup can't be read.
+- **Checked before restore.** A restore first validates the whole file against the same rules as
+  the database: no overpayment, normalized unique numbers, one reversal per payment, void invoices
+  with nothing counting, known payment methods. A file that breaks any rule changes nothing.
+- **Restore replaces everything** in one database transaction. Before that, the app writes what is
+  on the phone to `restore-safety/before-last-restore.json` in its private storage. **Undo last
+  restore** puts that back. If the safety copy can't be written, nothing is restored. Only the last
+  restore can be undone.
+- Restoring is all or nothing; there is no merging of two phones' records yet.
 
 ## Build
 
@@ -177,18 +229,20 @@ result.
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs **140 tests** (JVM and Robolectric). Last run: 2026-12-21
+`./gradlew testDebugUnitTest` runs **194 tests** (JVM and Robolectric). Last run: 2026-12-21
 on macOS: all passed, and `lintDebug` reported no issues.
 
 | Area | What is covered |
 |---|---|
 | Money and input | Parsing, centavo rounding rules, overflow, formatting, and totals in `BigInteger` |
-| Status | Unpaid / Partly paid / Overdue / Paid, with the due-today and paid-is-never-overdue edges |
+| Status | Unpaid / Partly paid / Overdue / Paid / Void, with the due-today, paid-is-never-overdue and reversed-payment edges |
 | DAO (real SQLite) | Balance checks, Mark Paid exact remainder, request-ID dedupe, foreign key, edit lock, list projection and month window |
 | Repository (real SQLite) | Partial payments adding up to the centavo, overpayment and invalid amounts, duplicate submission, 20 concurrent writers, stale editor after payment, month boundary in a +08:00 zone, data surviving reopen |
-| Migration | v1 → v2 with real schema files: IDs, amounts, exact paid timestamps, empty database |
-| ViewModels | List totals, filters, search, sort; detail payment dialogs, validation, double taps, failure and retry with the same request ID; editor lock |
-| Compose UI (Robolectric) | List states, search, filters, sort menu; detail receipt, history, dialogs; editor; full add → edit → pay flow; two-pane flow |
+| Migration | v1 → v2 and v2 → v3 with real schema files: IDs, amounts, exact paid timestamps, distinct uids, v1 straight to v3, empty database |
+| Corrections (real SQLite) | Payment details trimmed, reversal once only, reversed payments counting for nothing, unlock after reversal, void only without active payments, void invoices taking no payments or edits and keeping their number |
+| Backup | File format round trip with extreme values, encryption round trip, wrong password, tampered bytes, foreign and newer files, unknown fields skipped, every validation rule; export → restore → undo through real SQLite and files; a bad file or a failed safety copy changing nothing |
+| ViewModels | List totals, filters, search, sort, void under All only; detail payment dialogs, payment details, reversal and void flows, validation, double taps, failure and retry with the same request ID; editor lock and void; backup password rules, save, unlock, restore, undo |
+| Compose UI (Robolectric) | List states, search, filters, sort menu; detail receipt, history with methods and reversals, payment, reversal and void dialogs; backup screen and password field; editor; full add → edit → pay flow; two-pane flow |
 | Sample data (debug) | 1,000 rows, unique numbers, every status present, payments never exceeding the amount, all going through the checked write path |
 
 ## Privacy, security, and limits
@@ -202,10 +256,13 @@ on macOS: all passed, and `lintDebug` reported no issues.
 - **Logging.** The app logs nothing: no invoice numbers, client names, or amounts.
 - **No app-level encryption and no sign-in.** The database is protected only by Android's app
   sandbox and the device's own encryption and lock screen.
-- **No recovery.** Because backups are excluded, uninstalling, clearing app data, or losing the
-  phone loses the records, and there is no way to restore them.
-- Payments can't be edited or removed (no refunds or corrections yet). A mistaken payment stays in
-  the history.
+- **Backups are manual.** Android's own backup still excludes the data, so uninstalling, clearing
+  app data, or losing the phone loses everything since the last backup file. The undo copy kept
+  before a restore lives in the same private storage and is excluded too.
+- **Backup files leave the sandbox.** Wherever the user saves one, its protection is that place's
+  plus, if set, the backup password. Without a password the file is readable text.
+- Payments can't be edited or removed; a mistake is reversed and stays visible in the history.
+  Voiding can't be undone.
 - Sample data is fictional. Don't enter real client records while evaluating the app.
 
 ## Performance
@@ -234,6 +291,11 @@ Method for the pending check (on a phone, not an emulator):
 3. **`connectedDebugAndroidTest`** on a disposable emulator (see [Device tests](#device-tests)).
 4. **TalkBack and large-text pass** on a phone.
 5. **Performance check** (above).
+6. **Upgrade from v1.1 (schema v2) on a device**, as in step 2, then check payments and balances.
+7. **Backup round trip between two phones**, through a real document provider (Downloads and
+   Google Drive): save with and without a password, restore on the other phone, undo the restore.
+8. **Password timing.** How long 600,000 PBKDF2 iterations take on a low-end phone; the tests use
+   1,000 iterations for speed, so this is unmeasured.
 
 ## 60–90 second demo
 
