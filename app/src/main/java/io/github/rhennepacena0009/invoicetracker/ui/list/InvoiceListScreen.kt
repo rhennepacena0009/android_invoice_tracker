@@ -201,13 +201,13 @@ private fun NewInvoiceButton(listState: LazyListState, onClick: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = onClick,
         expanded = expanded,
-        // The icon only needs its own label while the text is hidden.
-        icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = label.takeUnless { expanded }) },
+        icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
         text = { Text(label) },
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        // Grows into the New invoice form when tapped.
-        modifier = Modifier.newInvoiceButtonContainer(),
+        // Grows into the New invoice form when tapped. Material hides its own text from screen
+        // readers, so the button carries the name itself, expanded or not.
+        modifier = Modifier.newInvoiceButtonContainer().semantics { contentDescription = label },
     )
 }
 

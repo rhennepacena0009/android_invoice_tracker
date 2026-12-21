@@ -7,13 +7,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
+import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +44,7 @@ fun InvoiceListDetailRoute(
     onOpenBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val navigator = rememberListDetailPaneScaffoldNavigator<Long>()
+    val navigator = rememberListDetailPaneScaffoldNavigator<Long>(scaffoldDirective = paneDirectiveWithoutAutoFocus())
     val scope = rememberCoroutineScope()
     // Held above the panes, so the scroll position survives while the detail pane covers the list.
     val listState = rememberLazyListState()
@@ -83,6 +87,30 @@ fun InvoiceListDetailRoute(
             }
         },
     )
+}
+
+/**
+ * The scaffold's usual layout directive, except that it doesn't move focus into the shown pane.
+ * That auto-focus landed on the list's search field every time the list came back (from the form,
+ * the backup screen or an invoice), opening the keyboard over the list on a phone. `copy` can't
+ * change this one setting, so every other field is carried over by hand.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+private fun paneDirectiveWithoutAutoFocus(): PaneScaffoldDirective {
+    val defaults = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+    return remember(defaults) {
+        PaneScaffoldDirective(
+            maxHorizontalPartitions = defaults.maxHorizontalPartitions,
+            horizontalPartitionSpacerSize = defaults.horizontalPartitionSpacerSize,
+            maxVerticalPartitions = defaults.maxVerticalPartitions,
+            verticalPartitionSpacerSize = defaults.verticalPartitionSpacerSize,
+            defaultPanePreferredWidth = defaults.defaultPanePreferredWidth,
+            defaultPanePreferredHeight = defaults.defaultPanePreferredHeight,
+            excludedBounds = defaults.excludedBounds,
+            shouldAutoFocusCurrentDestination = false,
+        )
+    }
 }
 
 /** Scopes the ViewModel to this selection, so browsing many invoices doesn't pile up ViewModels. */

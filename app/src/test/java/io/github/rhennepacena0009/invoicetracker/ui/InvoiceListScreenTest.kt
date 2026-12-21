@@ -3,6 +3,7 @@ package io.github.rhennepacena0009.invoicetracker.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -145,6 +146,26 @@ class InvoiceListScreenTest {
         compose.onNodeWithContentDescription("New invoice").performClick()
 
         assertEquals(1, newInvoiceClicks)
+    }
+
+    @Test
+    fun `screen readers hear the New invoice button's name once, expanded or shrunk`() {
+        val invoices = (1L..30L).map {
+            row(it, "INV-$it", "Client $it", 10_000, LocalDate.of(2027, 1, 1).plusDays(it), isPaid = false)
+        }
+        compose.setContent {
+            InvoiceTrackerTheme {
+                InvoiceListScreen(state = content(invoices), onEvent = {}, onNewInvoice = {}, onInvoiceClick = {})
+            }
+        }
+        val namedOnce = hasClickAction() and
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("New invoice"))
+
+        // Expanded, Material hides the visible label from screen readers, so the button must carry it.
+        compose.onNode(namedOnce).assertExists()
+
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(20)
+        compose.onNode(namedOnce).assertExists()
     }
 
     @Test
