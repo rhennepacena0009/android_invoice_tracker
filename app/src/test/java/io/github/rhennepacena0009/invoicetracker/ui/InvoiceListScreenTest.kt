@@ -3,6 +3,7 @@ package io.github.rhennepacena0009.invoicetracker.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -10,6 +11,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -19,6 +23,8 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceSummary
 import io.github.rhennepacena0009.invoicetracker.ui.list.InvoiceFilter
+import io.github.rhennepacena0009.invoicetracker.ui.list.InvoiceSort
+import io.github.rhennepacena0009.invoicetracker.ui.list.ListControls
 import io.github.rhennepacena0009.invoicetracker.ui.list.InvoiceListEvent
 import io.github.rhennepacena0009.invoicetracker.ui.list.InvoiceListScreen
 import io.github.rhennepacena0009.invoicetracker.ui.list.InvoiceListUiState
@@ -61,8 +67,8 @@ class InvoiceListScreenTest {
                 InvoiceListScreen(
                     state = content(
                         listOf(
-                            InvoiceSummary(7, "INV-007", "Sample Studio", 250_000, LocalDate.of(2027, 1, 15), isPaid = false),
-                            InvoiceSummary(9, "INV-009", "Example Bakery", 99_950, LocalDate.of(2027, 2, 1), isPaid = true),
+                            row(7, "INV-007", "Sample Studio", 250_000, LocalDate.of(2027, 1, 15), isPaid = false),
+                            row(9, "INV-009", "Example Bakery", 99_950, LocalDate.of(2027, 2, 1), isPaid = true),
                         ),
                     ),
                     onEvent = {},
@@ -84,7 +90,7 @@ class InvoiceListScreenTest {
             InvoiceTrackerTheme(dynamicColor = false) {
                 InvoiceListScreen(
                     state = content(
-                        listOf(InvoiceSummary(1, "INV-001", "Sample Studio", 275_000, LocalDate.of(2027, 1, 15), isPaid = true)),
+                        listOf(row(1, "INV-001", "Sample Studio", 275_000, LocalDate.of(2027, 1, 15), isPaid = true)),
                     ),
                     onEvent = {},
                     onNewInvoice = {},
@@ -93,6 +99,7 @@ class InvoiceListScreenTest {
             }
         }
 
+        scrollTo(hasText("INV-001"))
         compose.onNodeWithText("₱2,750.00").assertIsDisplayed()
         compose.onNodeWithText("Paid").assertIsDisplayed()
         compose.onNodeWithText("INV-001").assertExists()
@@ -101,9 +108,9 @@ class InvoiceListScreenTest {
     @Test
     fun `invoices are grouped under the month they are due`() {
         val invoices = listOf(
-            InvoiceSummary(1, "INV-001", "Sample Studio", 250_000, LocalDate.of(2027, 1, 15), isPaid = false),
-            InvoiceSummary(2, "INV-002", "Example Bakery", 99_950, LocalDate.of(2027, 1, 31), isPaid = true),
-            InvoiceSummary(3, "INV-003", "Demo Hardware", 10_000, LocalDate.of(2027, 2, 1), isPaid = false),
+            row(1, "INV-001", "Sample Studio", 250_000, LocalDate.of(2027, 1, 15), isPaid = false),
+            row(2, "INV-002", "Example Bakery", 99_950, LocalDate.of(2027, 1, 31), isPaid = true),
+            row(3, "INV-003", "Demo Hardware", 10_000, LocalDate.of(2027, 2, 1), isPaid = false),
         )
         compose.setContent {
             InvoiceTrackerTheme {
@@ -111,6 +118,7 @@ class InvoiceListScreenTest {
             }
         }
 
+        scrollTo(hasText("Due January 2027"))
         compose.onAllNodesWithText("Due January 2027").assertCountEquals(1)
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Due February 2027"))
         compose.onNodeWithText("Due February 2027").assertExists()
@@ -120,7 +128,7 @@ class InvoiceListScreenTest {
     fun `the New invoice button keeps its name after it shrinks to an icon`() {
         var newInvoiceClicks = 0
         val invoices = (1L..30L).map {
-            InvoiceSummary(it, "INV-$it", "Client $it", 10_000, LocalDate.of(2027, 1, 1).plusDays(it), isPaid = false)
+            row(it, "INV-$it", "Client $it", 10_000, LocalDate.of(2027, 1, 1).plusDays(it), isPaid = false)
         }
         compose.setContent {
             InvoiceTrackerTheme {
@@ -140,12 +148,12 @@ class InvoiceListScreenTest {
     }
 
     @Test
-    fun `the summary adds up only unpaid invoices, without overflowing`() {
+    fun `outstanding adds up only unpaid invoices, without overflowing`() {
         val due = LocalDate.of(2027, 1, 15)
         val invoices = listOf(
-            InvoiceSummary(1, "INV-001", "Sample Studio", Long.MAX_VALUE, due, isPaid = false),
-            InvoiceSummary(2, "INV-002", "Example Bakery", Long.MAX_VALUE, due, isPaid = false),
-            InvoiceSummary(3, "INV-003", "Demo Hardware", 10_000, due, isPaid = true),
+            row(1, "INV-001", "Sample Studio", Long.MAX_VALUE, due, isPaid = false),
+            row(2, "INV-002", "Example Bakery", Long.MAX_VALUE, due, isPaid = false),
+            row(3, "INV-003", "Demo Hardware", 10_000, due, isPaid = true),
         )
         compose.setContent {
             InvoiceTrackerTheme {
@@ -153,13 +161,13 @@ class InvoiceListScreenTest {
             }
         }
 
-        compose.onNode(hasText("Total unpaid") and hasText("₱184,467,440,737,095,516.14") and hasText("2 of 3 invoices"))
+        compose.onNode(hasText("Outstanding") and hasText("₱184,467,440,737,095,516.14") and hasText("2 unpaid invoices"))
             .assertIsDisplayed()
     }
 
     @Test
     fun `when nothing is owed the summary says so`() {
-        val paid = InvoiceSummary(1, "INV-001", "Sample Studio", 10_000, LocalDate.of(2027, 1, 15), isPaid = true)
+        val paid = row(1, "INV-001", "Sample Studio", 10_000, LocalDate.of(2027, 1, 15), isPaid = true)
         compose.setContent {
             InvoiceTrackerTheme {
                 InvoiceListScreen(content(listOf(paid)), onEvent = {}, onNewInvoice = {}, onInvoiceClick = {})
@@ -171,13 +179,14 @@ class InvoiceListScreenTest {
 
     @Test
     fun `screen readers hear a row's full due date`() {
-        val invoice = InvoiceSummary(1, "INV-001", "Sample Studio", 10_000, LocalDate.of(2027, 1, 15), isPaid = false)
+        val invoice = row(1, "INV-001", "Sample Studio", 10_000, LocalDate.of(2027, 1, 15), isPaid = false)
         compose.setContent {
             InvoiceTrackerTheme {
                 InvoiceListScreen(content(listOf(invoice)), onEvent = {}, onNewInvoice = {}, onInvoiceClick = {})
             }
         }
 
+        scrollTo(hasText("Sample Studio"))
         compose.onNode(hasText("Sample Studio") and hasContentDescription("Due Jan 15, 2027")).assertExists()
     }
 
@@ -185,9 +194,9 @@ class InvoiceListScreenTest {
     fun `an unpaid invoice past its due date reads Overdue, in its row and in the summary`() {
         val due = LocalDate.of(2027, 1, 15)
         val invoices = listOf(
-            InvoiceSummary(1, "INV-001", "Sample Studio", 10_000, due, isPaid = false),
-            InvoiceSummary(2, "INV-002", "Example Bakery", 10_000, due, isPaid = true),
-            InvoiceSummary(3, "INV-003", "Demo Hardware", 10_000, due.plusDays(1), isPaid = false),
+            row(1, "INV-001", "Sample Studio", 10_000, due, isPaid = false),
+            row(2, "INV-002", "Example Bakery", 10_000, due, isPaid = true),
+            row(3, "INV-003", "Demo Hardware", 10_000, due.plusDays(1), isPaid = false),
         )
         compose.setContent {
             InvoiceTrackerTheme {
@@ -195,7 +204,7 @@ class InvoiceListScreenTest {
             }
         }
 
-        compose.onNodeWithText("2 of 3 invoices · 1\u00A0overdue").assertIsDisplayed()
+        compose.onNode(hasText("₱100.00") and hasText("1 invoice, part of outstanding")).assertIsDisplayed()
         val list = compose.onNode(hasScrollToIndexAction())
         list.performScrollToNode(hasText("Sample Studio") and hasText("Overdue"))
         list.performScrollToNode(hasText("Example Bakery") and hasText("Paid"))
@@ -205,33 +214,34 @@ class InvoiceListScreenTest {
     @Test
     fun `filter chips show counts, and a newly chosen filter starts at the top`() {
         val invoices = (1L..40L).map {
-            InvoiceSummary(it, "INV-$it", "Client $it", 10_000, LocalDate.of(2027, 1, 1).plusDays(it), isPaid = it % 4 == 0L)
+            row(it, "INV-$it", "Client $it", 10_000, LocalDate.of(2027, 1, 1).plusDays(it), isPaid = it % 4 == 0L)
         }
         var state by mutableStateOf(content(invoices, filter = InvoiceFilter.Paid))
         compose.setContent {
             InvoiceTrackerTheme {
                 InvoiceListScreen(
                     state = state,
-                    onEvent = { if (it is InvoiceListEvent.FilterSelected) state = state.copy(filter = it.filter) },
+                    onEvent = { if (it is InvoiceListEvent.FilterSelected) state = state.copy(controls = state.controls.copy(filter = it.filter)) },
                     onNewInvoice = {},
                     onInvoiceClick = {},
                 )
             }
         }
         compose.onNodeWithText("Paid (10)").assertIsSelected()
-        compose.onNodeWithText("Total unpaid").assertDoesNotExist()
+        // The totals cover every invoice, so they stay whatever the filter.
+        compose.onNode(hasText("Outstanding") and hasText("₱3,000.00")).assertIsDisplayed()
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
 
         compose.onNodeWithText("All (40)").performClick()
 
         compose.onNodeWithText("All (40)").assertIsSelected()
-        compose.onNodeWithText("Total unpaid").assertIsDisplayed()
+        compose.onNode(hasText("Outstanding") and hasText("₱3,000.00")).assertIsDisplayed()
         compose.onNodeWithText("Unpaid (30)").assertIsNotSelected()
     }
 
     @Test
     fun `a filter with no matches explains itself and keeps the chips`() {
-        val unpaid = InvoiceSummary(1, "INV-001", "Sample Studio", 10_000, LocalDate.of(2027, 1, 15), isPaid = false)
+        val unpaid = row(1, "INV-001", "Sample Studio", 10_000, LocalDate.of(2027, 1, 15), isPaid = false)
         compose.setContent {
             InvoiceTrackerTheme {
                 InvoiceListScreen(
@@ -243,13 +253,148 @@ class InvoiceListScreenTest {
             }
         }
 
+        scrollTo(hasText("No paid invoices"))
         compose.onNodeWithText("No paid invoices").assertIsDisplayed()
         compose.onNodeWithText("All (1)").assertIsDisplayed()
+    }
+
+    @Test
+    fun `totals show overdue as part of outstanding and this month's collections, whatever the filter`() {
+        val due = LocalDate.of(2027, 1, 15)
+        val invoices = listOf(
+            row(1, "INV-001", "Sample Studio", 100_000, due), // overdue
+            row(2, "INV-002", "Example Bakery", 50_000, due.plusDays(30)), // unpaid, not due yet
+            row(3, "INV-003", "Demo Hardware", 25_000, due, isPaid = true, collectedInMonth = 25_000),
+        )
+        compose.setContent {
+            InvoiceTrackerTheme {
+                InvoiceListScreen(
+                    content(invoices, today = due.plusDays(1), filter = InvoiceFilter.Paid),
+                    onEvent = {},
+                    onNewInvoice = {},
+                    onInvoiceClick = {},
+                )
+            }
+        }
+
+        compose.onNode(hasText("Outstanding") and hasText("₱1,500.00") and hasText("2 unpaid invoices")).assertIsDisplayed()
+        compose.onNode(hasText("Overdue") and hasText("₱1,000.00") and hasText("1 invoice, part of outstanding"))
+            .assertIsDisplayed()
+        scrollTo(hasText("Collected this month"))
+        compose.onNode(hasText("Collected this month") and hasText("₱250.00") and hasText("January 2027"))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `a search with no matches comes first, says so, and offers to clear it`() {
+        val events = mutableListOf<InvoiceListEvent>()
+        compose.setContent {
+            InvoiceTrackerTheme {
+                InvoiceListScreen(
+                    content(listOf(row(1, "INV-001", "Sample Studio", 10_000, LocalDate.of(2027, 1, 15))), query = "bakery"),
+                    onEvent = { events += it },
+                    onNewInvoice = {},
+                    onInvoiceClick = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("No invoices match “bakery”").assertIsDisplayed()
+        compose.onNodeWithText("Outstanding").assertDoesNotExist() // totals return once the search is cleared
+        compose.onNodeWithText("All (0)").assertIsDisplayed()
+        compose.onNode(hasText("Clear search") and hasClickAction()).performClick()
+
+        assertEquals(listOf<InvoiceListEvent>(InvoiceListEvent.QueryChanged("")), events)
+    }
+
+    @Test
+    fun `typing in search sends the query`() {
+        val events = mutableListOf<InvoiceListEvent>()
+        compose.setContent {
+            InvoiceTrackerTheme {
+                InvoiceListScreen(
+                    content(listOf(row(1, "INV-001", "Sample Studio", 10_000, LocalDate.of(2027, 1, 15)))),
+                    onEvent = { events += it },
+                    onNewInvoice = {},
+                    onInvoiceClick = {},
+                )
+            }
+        }
+
+        compose.onNode(hasText("Search invoices") and hasSetTextAction()).performTextInput("studio")
+
+        assertEquals(listOf<InvoiceListEvent>(InvoiceListEvent.QueryChanged("studio")), events)
+    }
+
+    @Test
+    fun `the overdue filter explains when nothing is overdue`() {
+        compose.setContent {
+            InvoiceTrackerTheme {
+                InvoiceListScreen(
+                    content(listOf(row(1, "INV-001", "Sample Studio", 10_000, LocalDate.of(2027, 1, 15))), filter = InvoiceFilter.Overdue),
+                    onEvent = {},
+                    onNewInvoice = {},
+                    onInvoiceClick = {},
+                )
+            }
+        }
+
+        scrollTo(hasText("No overdue invoices"))
+        compose.onNodeWithText("No overdue invoices").assertIsDisplayed()
+        compose.onNodeWithText("Overdue (0)").assertIsSelected()
+    }
+
+    @Test
+    fun `month headings appear only in due-date order, and the sort menu marks the current order`() {
+        val invoices = listOf(
+            row(1, "INV-001", "Sample Studio", 10_000, LocalDate.of(2027, 1, 15)),
+            row(2, "INV-002", "Example Bakery", 90_000, LocalDate.of(2027, 2, 1)),
+        )
+        var state by mutableStateOf(content(invoices))
+        compose.setContent {
+            InvoiceTrackerTheme {
+                InvoiceListScreen(
+                    state = state,
+                    onEvent = { if (it is InvoiceListEvent.SortSelected) state = state.copy(controls = state.controls.copy(sort = it.sort)) },
+                    onNewInvoice = {},
+                    onInvoiceClick = {},
+                )
+            }
+        }
+        scrollTo(hasText("Due January 2027"))
+        compose.onNodeWithText("Due January 2027").assertExists()
+
+        compose.onNodeWithContentDescription("Sort").performClick()
+        compose.onNodeWithText("Due date, oldest first").assertIsSelected()
+        compose.onNodeWithText("Amount due, highest first").performClick()
+
+        scrollTo(hasText("Sample Studio")) // the last row in this order
+        compose.onNodeWithText("Due January 2027").assertDoesNotExist()
+        compose.onNodeWithText("Due February 2027").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Sort").performClick()
+        compose.onNodeWithText("Amount due, highest first").assertIsSelected()
+    }
+
+    /** Lazy rows below the fold aren't composed until scrolled to. */
+    private fun scrollTo(matcher: SemanticsMatcher) {
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(matcher)
     }
 
     private fun content(
         invoices: List<InvoiceSummary>,
         today: LocalDate = LocalDate.of(2027, 1, 1),
         filter: InvoiceFilter = InvoiceFilter.All,
-    ) = InvoiceListUiState.Content(invoices, today, filter)
+        query: String = "",
+        sort: InvoiceSort = InvoiceSort.DueDate,
+    ) = InvoiceListUiState.Content(invoices, today, ListControls(filter, query, sort))
+
+    private fun row(
+        id: Long,
+        number: String,
+        client: String,
+        amount: Long,
+        due: LocalDate,
+        isPaid: Boolean = false,
+        collectedInMonth: Long = 0,
+    ) = InvoiceSummary(id, number, client, amount, due, paidCentavos = if (isPaid) amount else 0, collectedInMonthCentavos = collectedInMonth)
 }

@@ -17,11 +17,13 @@ android {
         applicationId = "io.github.rhennepacena0009.invoicetracker"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Device tests share the debug app's package: wipe its data before each test so they
-        // never see (or leave behind) invoices from manual use.
+        // Device tests (connectedDebugAndroidTest) run against the debug app,
+        // io.github.rhennepacena0009.invoicetracker, and wipe its data before each test so they never
+        // see invoices from manual use. That ERASES the debug app's invoices on the test device; the
+        // benchmark app (.benchmark) is a separate install and is not touched.
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
 
@@ -53,6 +55,11 @@ android {
         // Room and end-to-end tests run both on the JVM (Robolectric) and on a device.
         getByName("test").kotlin.directories.add("src/sharedTest/java")
         getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
+        // Exported Room schemas, so migration tests can build a real v1 database. Robolectric reads
+        // only the app's merged assets, so the debug build carries them too (a few KB of JSON);
+        // release and benchmark builds don't.
+        getByName("debug").assets.directories.add("$projectDir/schemas")
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
     }
 
     compileOptions {
@@ -67,6 +74,9 @@ android {
     testOptions {
         // Robolectric runs Room against real SQLite on the JVM, so DAO tests need no device.
         unitTests.isIncludeAndroidResources = true
+        // Robolectric tests are independent, so a few JVMs at once cut the wall-clock time.
+        // At most half the cores (and 4), so a laptop or CI runner stays responsive.
+        unitTests.all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4) }
         // Each device test runs in its own process, after clearPackageData.
         execution = "ANDROIDX_TEST_ORCHESTRATOR"
     }
@@ -103,12 +113,14 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.room.testing)
 
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestUtil(libs.androidx.test.orchestrator)

@@ -19,7 +19,15 @@ internal class RoomSampleDataLoader(
         val rows = SampleInvoices.generate(clock)
         return try {
             // All or nothing: a second run hits the unique number index and rolls back.
-            db.withTransaction { rows.forEach { db.invoiceDao().insert(it) } }
+            db.withTransaction {
+                rows.forEachIndexed { index, row ->
+                    val id = db.invoiceDao().insert(row.invoice)
+                    // Through the same checked path the app uses, so sample payments obey every rule.
+                    row.payments.forEachIndexed { n, payment ->
+                        db.invoiceDao().recordPayment(id, payment.amountCentavos, "sample-$index-$n", payment.recordedAtEpochMillis)
+                    }
+                }
+            }
             SampleDataResult.Added(rows.size)
         } catch (_: SQLiteConstraintException) {
             SampleDataResult.AlreadyAdded

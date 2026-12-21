@@ -4,23 +4,33 @@ import android.database.sqlite.SQLiteConstraintException
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceDao
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceEntity
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceListRow
+import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceWithPayments
+import io.github.rhennepacena0009.invoicetracker.data.local.PaymentWrite
 import io.github.rhennepacena0009.invoicetracker.model.Invoice
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceInput
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceNumber
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceSummary
+import io.github.rhennepacena0009.invoicetracker.model.Payment
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 
 class RoomInvoiceRepository(
     private val dao: InvoiceDao,
     private val clock: Clock,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : InvoiceRepository {
 
-    override fun observeInvoices(): Flow<List<InvoiceSummary>> =
-        dao.observeList().map { rows -> rows.map { it.toSummary() } }
+    override fun observeInvoices(month: YearMonth): Flow<List<InvoiceSummary>> {
+        val zone = zone()
+        val from = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val until = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return dao.observeList(from, until).map { rows -> rows.map { it.toSummary() } }
+    }
 
     override fun observeInvoice(id: Long): Flow<Invoice?> =
         dao.observeById(id).map { it?.toModel() }
@@ -51,15 +61,18 @@ class RoomInvoiceRepository(
             changed == 1 -> SaveResult.Saved(id)
             // Nothing changed: find out why instead of guessing.
             dao.getById(id) == null -> SaveResult.NotFound
-            else -> SaveResult.AlreadyPaid
+            else -> SaveResult.Locked
         }
     }
 
-    override suspend fun markPaid(id: Long): MarkPaidResult {
-        if (dao.markPaid(id, clock.millis()) == 1) return MarkPaidResult.Recorded
-        // Nothing changed: find out why instead of guessing.
-        return if (dao.getById(id) == null) MarkPaidResult.NotFound else MarkPaidResult.AlreadyPaid
+    override suspend fun recordPayment(invoiceId: Long, amountCentavos: Long, requestId: String): PaymentResult {
+        // Checked here too, so a non-positive amount never reaches the database.
+        if (amountCentavos <= 0) return PaymentResult.InvalidAmount
+        return dao.recordPayment(invoiceId, amountCentavos, requestId, clock.millis()).toResult()
     }
+
+    override suspend fun markPaid(invoiceId: Long, requestId: String): PaymentResult =
+        dao.recordPayment(invoiceId, amountCentavos = null, requestId = requestId, nowMillis = clock.millis()).toResult()
 
     /** Maps only the invoice-number uniqueness violation to a result; any other failure is rethrown. */
     private inline fun duplicateAsResult(write: () -> SaveResult): SaveResult =
@@ -73,20 +86,33 @@ class RoomInvoiceRepository(
         message.orEmpty().let { it.contains("UNIQUE", ignoreCase = true) && it.contains("invoices.invoiceNumber") }
 }
 
+private fun PaymentWrite.toResult(): PaymentResult = when (this) {
+    is PaymentWrite.Recorded -> PaymentResult.Recorded(paymentId, amountCentavos)
+    is PaymentWrite.AlreadyRecorded -> PaymentResult.Recorded(paymentId, amountCentavos, repeated = true)
+    PaymentWrite.FullyPaid -> PaymentResult.AlreadyPaid
+    is PaymentWrite.ExceedsBalance -> PaymentResult.ExceedsBalance(balanceCentavos)
+    PaymentWrite.InvalidAmount -> PaymentResult.InvalidAmount
+    PaymentWrite.InvoiceMissing -> PaymentResult.NotFound
+}
+
 private fun InvoiceListRow.toSummary() = InvoiceSummary(
     id = id,
     invoiceNumber = invoiceNumber,
     clientName = clientName,
     amountCentavos = amountCentavos,
     dueDate = LocalDate.ofEpochDay(dueDateEpochDay),
-    isPaid = isPaid,
+    paidCentavos = paidCentavos,
+    collectedInMonthCentavos = paidInWindowCentavos,
 )
 
-private fun InvoiceEntity.toModel() = Invoice(
-    id = id,
-    invoiceNumber = invoiceNumber,
-    clientName = clientName,
-    amountCentavos = amountCentavos,
-    dueDate = LocalDate.ofEpochDay(dueDateEpochDay),
-    paidAt = paidAtEpochMillis?.let(Instant::ofEpochMilli),
+private fun InvoiceWithPayments.toModel() = Invoice(
+    id = invoice.id,
+    invoiceNumber = invoice.invoiceNumber,
+    clientName = invoice.clientName,
+    amountCentavos = invoice.amountCentavos,
+    dueDate = LocalDate.ofEpochDay(invoice.dueDateEpochDay),
+    // Recording order; the ID breaks ties between payments recorded in the same millisecond.
+    payments = payments
+        .sortedWith(compareBy({ it.recordedAtEpochMillis }, { it.id }))
+        .map { Payment(it.id, it.amountCentavos, Instant.ofEpochMilli(it.recordedAtEpochMillis)) },
 )

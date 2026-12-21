@@ -12,6 +12,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +22,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -28,6 +32,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,6 +57,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -58,11 +67,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rhennepacena0009.invoicetracker.R
 import io.github.rhennepacena0009.invoicetracker.model.Invoice
+import io.github.rhennepacena0009.invoicetracker.model.Payment
 import io.github.rhennepacena0009.invoicetracker.model.PaymentStatus
 import io.github.rhennepacena0009.invoicetracker.ui.common.BackTopAppBar
 import io.github.rhennepacena0009.invoicetracker.ui.common.CenteredContent
 import io.github.rhennepacena0009.invoicetracker.ui.common.MaxSheetWidth
 import io.github.rhennepacena0009.invoicetracker.ui.common.PaymentStatusLabel
+import io.github.rhennepacena0009.invoicetracker.ui.common.isNarrowerForTextThan
 import io.github.rhennepacena0009.invoicetracker.ui.common.ReceiptShape
 import io.github.rhennepacena0009.invoicetracker.ui.common.StatusMessage
 import io.github.rhennepacena0009.invoicetracker.ui.format.formatDate
@@ -100,8 +111,9 @@ fun InvoiceDetailScreen(
                 title = stringResource(R.string.detail_title),
                 onBack = onBack,
                 actions = {
-                    if (content is DetailContent.Loaded && !content.invoice.isPaid) {
-                        IconButton(onClick = onEdit, enabled = !state.isMarkingPaid) {
+                    // Any payment locks the details, so Edit is offered only before the first one.
+                    if (content is DetailContent.Loaded && !content.invoice.isLocked) {
+                        IconButton(onClick = onEdit, enabled = !state.isRecording) {
                             Icon(
                                 painterResource(R.drawable.ic_edit),
                                 contentDescription = stringResource(R.string.action_edit_invoice),
@@ -132,22 +144,12 @@ fun InvoiceDetailScreen(
         }
     }
 
-    if (state.showMarkPaidDialog && content is DetailContent.Loaded) {
-        AlertDialog(
-            onDismissRequest = { onEvent(InvoiceDetailEvent.MarkPaidDismissed) },
-            title = { Text(stringResource(R.string.mark_paid_title, content.invoice.invoiceNumber)) },
-            text = { Text(stringResource(R.string.mark_paid_message)) },
-            confirmButton = {
-                TextButton(onClick = { onEvent(InvoiceDetailEvent.MarkPaidConfirmed) }) {
-                    Text(stringResource(R.string.action_mark_paid))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { onEvent(InvoiceDetailEvent.MarkPaidDismissed) }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
+    if (content is DetailContent.Loaded) {
+        when (val dialog = state.dialog) {
+            is PaymentDialog.MarkPaid -> MarkPaidDialog(content.invoice, state, onEvent)
+            is PaymentDialog.RecordPayment -> RecordPaymentDialog(content.invoice, dialog, state, onEvent)
+            null -> Unit
+        }
     }
 }
 
@@ -165,14 +167,16 @@ private fun InvoiceDetails(
             .padding(16.dp),
     ) {
         InvoiceReceipt(invoice, status)
-        // Slides away once Room reports the payment, instead of vanishing.
+        if (invoice.isLocked) LockedNote()
+        // Slides away once Room reports the invoice paid, instead of vanishing.
         AnimatedVisibility(visible = !invoice.isPaid) {
-            MarkPaidAction(
-                isMarkingPaid = state.isMarkingPaid || invoice.isPaid,
-                failed = state.markPaidFailed,
-                onClick = { onEvent(InvoiceDetailEvent.MarkPaidClicked) },
+            PaymentActions(
+                isRecording = state.isRecording || invoice.isPaid,
+                onMarkPaid = { onEvent(InvoiceDetailEvent.MarkPaidClicked) },
+                onRecordPayment = { onEvent(InvoiceDetailEvent.RecordPaymentClicked) },
             )
         }
+        PaymentHistory(invoice.payments)
     }
 }
 
@@ -184,23 +188,28 @@ private fun InvoiceReceipt(invoice: Invoice, status: PaymentStatus) {
         shape = ReceiptShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
+      BoxWithConstraints {
+        // In large text on a narrow screen, labels go above their values so amounts stay whole.
+        val stacked = isNarrowerForTextThan(260.dp)
         Column(
             modifier = Modifier
                 .animateContentSize()
                 .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 24.dp + ReceiptShape.ToothHeight),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(
-                // Tall enough for the stamp, so the amount below doesn't move when it lands.
-                modifier = Modifier.heightIn(min = 48.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // Tall enough for the stamp, so the amount below doesn't move when it lands. When the
+            // number and stamp don't fit side by side, the stamp wraps under the number.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = invoice.invoiceNumber,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f).semantics { heading() },
+                    modifier = Modifier.padding(end = 16.dp).semantics { heading() },
                 )
                 ReceiptStatus(status)
             }
@@ -215,12 +224,25 @@ private fun InvoiceReceipt(invoice: Invoice, status: PaymentStatus) {
                 ),
             )
             TearLine()
-            DetailRow(stringResource(R.string.detail_client), invoice.clientName)
-            DetailRow(stringResource(R.string.detail_due_date), formatDate(invoice.dueDate))
+            DetailRow(stringResource(R.string.detail_client), invoice.clientName, stacked = stacked)
+            DetailRow(stringResource(R.string.detail_due_date), formatDate(invoice.dueDate), stacked = stacked)
+            if (invoice.isLocked) {
+                DetailRow(stringResource(R.string.detail_paid_so_far), formatPesos(invoice.paidCentavos), stacked = stacked)
+            }
             invoice.paidAt?.let { paidAt ->
-                DetailRow(stringResource(R.string.detail_paid_on), formatDate(paidOnDate(paidAt)))
+                DetailRow(stringResource(R.string.detail_paid_on), formatDate(paidOnDate(paidAt)), stacked = stacked)
+            } ?: if (invoice.isLocked) {
+                DetailRow(
+                    stringResource(R.string.detail_balance_due),
+                    formatPesos(invoice.balanceCentavos),
+                    emphasized = true,
+                    stacked = stacked,
+                )
+            } else {
+                Unit
             }
         }
+      }
     }
 }
 
@@ -249,45 +271,183 @@ private fun ReceiptStatus(status: PaymentStatus) {
 }
 
 @Composable
-private fun MarkPaidAction(isMarkingPaid: Boolean, failed: Boolean, onClick: () -> Unit) {
-    Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (failed) {
-            Text(
-                text = stringResource(R.string.mark_paid_failed),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+private fun PaymentActions(isRecording: Boolean, onMarkPaid: () -> Unit, onRecordPayment: () -> Unit) {
+    Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(
-            onClick = onClick,
-            enabled = !isMarkingPaid,
+            onClick = onMarkPaid,
+            enabled = !isRecording,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         ) {
-            if (isMarkingPaid) {
+            if (isRecording) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text(stringResource(R.string.action_marking_paid), Modifier.padding(start = 8.dp))
+                Text(stringResource(R.string.action_recording_payment), Modifier.padding(start = 8.dp))
             } else {
                 Text(stringResource(R.string.action_mark_paid), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        OutlinedButton(
+            onClick = onRecordPayment,
+            enabled = !isRecording,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text(stringResource(R.string.action_record_payment))
+        }
+    }
+}
+
+/** Why the Edit action is gone. */
+@Composable
+private fun LockedNote() {
+    Row(
+        modifier = Modifier.padding(top = 16.dp).semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val iconSize = with(LocalDensity.current) { 18.sp.toDp() }
+        Icon(painterResource(R.drawable.ic_lock), contentDescription = null, Modifier.size(iconSize), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = stringResource(R.string.detail_locked_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Every recorded payment, oldest first. Payments are permanent, so this is the audit trail. */
+@Composable
+private fun PaymentHistory(payments: List<Payment>) {
+    Column(Modifier.padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.payment_history_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (payments.isEmpty()) {
+            Text(
+                text = stringResource(R.string.payment_history_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            BoxWithConstraints {
+                val stacked = isNarrowerForTextThan(260.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    payments.forEach { payment ->
+                        DetailRow(formatDate(paidOnDate(payment.recordedAt)), formatPesos(payment.amountCentavos), stacked = stacked)
+                    }
+                }
             }
         }
     }
 }
 
-/** A label and its value on one line, read together by screen readers. */
 @Composable
-private fun DetailRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+private fun MarkPaidDialog(invoice: Invoice, state: InvoiceDetailUiState, onEvent: (InvoiceDetailEvent) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onEvent(InvoiceDetailEvent.PaymentDismissed) },
+        title = { Text(stringResource(R.string.mark_paid_title, invoice.invoiceNumber)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.mark_paid_message, formatPesos(invoice.balanceCentavos)))
+                if (state.paymentFailed) PaymentFailedText()
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onEvent(InvoiceDetailEvent.PaymentConfirmed) }, enabled = !state.isRecording) {
+                Text(stringResource(R.string.action_mark_paid))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onEvent(InvoiceDetailEvent.PaymentDismissed) }, enabled = !state.isRecording) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun RecordPaymentDialog(
+    invoice: Invoice,
+    dialog: PaymentDialog.RecordPayment,
+    state: InvoiceDetailUiState,
+    onEvent: (InvoiceDetailEvent) -> Unit,
+) {
+    val balance = formatPesos(invoice.balanceCentavos)
+    val error = dialog.error?.let { paymentErrorText(it, balance) }
+    AlertDialog(
+        onDismissRequest = { onEvent(InvoiceDetailEvent.PaymentDismissed) },
+        title = { Text(stringResource(R.string.record_payment_title, invoice.invoiceNumber)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = dialog.amount,
+                    onValueChange = { onEvent(InvoiceDetailEvent.PaymentAmountChanged(it)) },
+                    label = { Text(stringResource(R.string.field_amount)) },
+                    prefix = { Text(stringResource(R.string.peso_sign)) },
+                    supportingText = { Text(error ?: stringResource(R.string.record_payment_hint, balance)) },
+                    isError = error != null,
+                    enabled = !state.isRecording,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onEvent(InvoiceDetailEvent.PaymentConfirmed) }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (state.paymentFailed) PaymentFailedText()
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onEvent(InvoiceDetailEvent.PaymentConfirmed) }, enabled = !state.isRecording) {
+                Text(stringResource(R.string.action_record))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onEvent(InvoiceDetailEvent.PaymentDismissed) }, enabled = !state.isRecording) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun paymentErrorText(error: PaymentAmountError, balance: String): String = when (error) {
+    PaymentAmountError.Required -> stringResource(R.string.error_amount_required)
+    PaymentAmountError.InvalidFormat -> stringResource(R.string.error_amount_format)
+    PaymentAmountError.TooManyDecimals -> stringResource(R.string.error_amount_decimals)
+    PaymentAmountError.NotPositive -> stringResource(R.string.error_amount_positive)
+    PaymentAmountError.ExceedsBalance -> stringResource(R.string.error_payment_exceeds_balance, balance)
+}
+
+@Composable
+private fun PaymentFailedText() {
+    Text(
+        text = stringResource(R.string.payment_failed),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/**
+ * A label and its value, read together by screen readers: side by side, or [stacked] label over
+ * value when there isn't room.
+ */
+@Composable
+private fun DetailRow(label: String, value: String, emphasized: Boolean = false, stacked: Boolean = false) {
+    val labelText: @Composable () -> Unit = {
         Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
+    }
+    val valueStyle = if (emphasized) MaterialTheme.typography.titleMedium.tabularFigures else MaterialTheme.typography.bodyLarge
+    val merged = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+    if (stacked) {
+        Column(merged, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            labelText()
+            Text(value, style = valueStyle)
+        }
+    } else {
+        Row(merged, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            labelText()
+            Text(text = value, style = valueStyle, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
     }
 }
 
@@ -312,7 +472,6 @@ private val previewInvoice = Invoice(
     clientName = "Sample Design Studio",
     amountCentavos = 250_050,
     dueDate = LocalDate.of(2027, 1, 15),
-    paidAt = null,
 )
 
 @Preview(name = "Unpaid", widthDp = 360)
@@ -327,7 +486,12 @@ private fun UnpaidPreview() {
 @Composable
 private fun PaidPreview() {
     InvoiceTrackerTheme(dynamicColor = false) {
-        val paid = previewInvoice.copy(paidAt = Instant.parse("2027-01-10T02:00:00Z"))
+        val paid = previewInvoice.copy(
+            payments = listOf(
+                Payment(1, 100_000, Instant.parse("2027-01-05T02:00:00Z")),
+                Payment(2, 150_050, Instant.parse("2027-01-10T02:00:00Z")),
+            ),
+        )
         InvoiceDetailScreen(InvoiceDetailUiState(DetailContent.Loaded(paid, PaymentStatus.Paid)), {}, {}, {})
     }
 }

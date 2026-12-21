@@ -8,6 +8,7 @@ import io.github.rhennepacena0009.invoicetracker.ui.list.InvoiceFilter
 import io.github.rhennepacena0009.invoicetracker.ui.list.InvoiceListEvent
 import io.github.rhennepacena0009.invoicetracker.ui.list.InvoiceListUiState
 import io.github.rhennepacena0009.invoicetracker.ui.list.InvoiceListViewModel
+import io.github.rhennepacena0009.invoicetracker.ui.list.InvoiceSort
 import io.github.rhennepacena0009.invoicetracker.ui.list.SampleDataStatus
 import kotlinx.coroutines.CompletableDeferred
 import java.io.IOException
@@ -20,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import java.math.BigInteger
 import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -72,11 +74,11 @@ class InvoiceListViewModelTest {
         viewModel.onEvent(InvoiceListEvent.FilterSelected(InvoiceFilter.Paid))
         assertEquals(listOf(1L, 2L), content().visibleInvoices.map { it.id })
         assertEquals(3, content().invoices.size)
-        assertEquals(1, content().unpaidCount)
+        assertEquals(1, content().totals.outstandingCount)
     }
 
     @Test
-    fun `starting a new invoice leaves the Paid filter, which would hide it, but keeps Unpaid`() = runTest {
+    fun `starting a new invoice leaves filters that would hide it, keeps Unpaid, and clears the search`() = runTest {
         repository.seed(invoice(id = 1))
         val viewModel = InvoiceListViewModel(repository, today)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
@@ -89,6 +91,80 @@ class InvoiceListViewModelTest {
         viewModel.onEvent(InvoiceListEvent.FilterSelected(InvoiceFilter.Paid))
         viewModel.onEvent(InvoiceListEvent.NewInvoiceClicked)
         assertEquals(InvoiceFilter.All, filter())
+
+        viewModel.onEvent(InvoiceListEvent.FilterSelected(InvoiceFilter.Overdue))
+        viewModel.onEvent(InvoiceListEvent.QueryChanged("client 1"))
+        viewModel.onEvent(InvoiceListEvent.NewInvoiceClicked)
+        assertEquals(InvoiceFilter.All, filter())
+        assertEquals("", (viewModel.uiState.value as InvoiceListUiState.Content).query)
+    }
+
+    @Test
+    fun `search matches number or client in any case, combines with the filter, and leaves totals alone`() = runTest {
+        repository.seed(
+            invoice(id = 1, client = "Sample Studio"),
+            invoice(id = 2, client = "Example Bakery"),
+            invoice(id = 3, client = "Studio Nine"),
+        )
+        repository.markPaid(3)
+        val viewModel = InvoiceListViewModel(repository, today)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
+        fun content() = viewModel.uiState.value as InvoiceListUiState.Content
+        val allTotals = content().totals
+
+        viewModel.onEvent(InvoiceListEvent.QueryChanged("  STUDIO "))
+        assertEquals(listOf(1L, 3L), content().visibleInvoices.map { it.id })
+        assertEquals(mapOf(InvoiceFilter.All to 2, InvoiceFilter.Unpaid to 1, InvoiceFilter.Overdue to 0, InvoiceFilter.Paid to 1), content().filterCounts)
+
+        viewModel.onEvent(InvoiceListEvent.FilterSelected(InvoiceFilter.Paid))
+        assertEquals(listOf(3L), content().visibleInvoices.map { it.id })
+
+        viewModel.onEvent(InvoiceListEvent.QueryChanged("inv-002"))
+        assertEquals(emptyList<Long>(), content().visibleInvoices.map { it.id })
+        assertEquals(allTotals, content().totals)
+    }
+
+    @Test
+    fun `every sort is deterministic, with the invoice id breaking ties`() = runTest {
+        val due = LocalDate.of(2027, 1, 15)
+        repository.seed(
+            invoice(id = 1, client = "beta", due = due, amount = 500),
+            invoice(id = 2, client = "Alpha", due = due, amount = 900),
+            invoice(id = 3, client = "alpha", due = due.minusDays(1), amount = 500),
+            invoice(id = 4, client = "Beta", due = due, amount = 500),
+        )
+        val viewModel = InvoiceListViewModel(repository, today)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
+        fun order(sort: InvoiceSort): List<Long> {
+            viewModel.onEvent(InvoiceListEvent.SortSelected(sort))
+            return (viewModel.uiState.value as InvoiceListUiState.Content).visibleInvoices.map { it.id }
+        }
+
+        assertEquals(listOf(3L, 1L, 2L, 4L), order(InvoiceSort.DueDate))
+        assertEquals(listOf(2L, 3L, 1L, 4L), order(InvoiceSort.AmountDue))
+        assertEquals(listOf(3L, 2L, 1L, 4L), order(InvoiceSort.ClientName))
+        assertEquals(listOf(4L, 3L, 2L, 1L), order(InvoiceSort.RecentlyAdded))
+    }
+
+    @Test
+    fun `totals refresh after a write and count only this month's collections`() = runTest {
+        val due = LocalDate.of(2026, 12, 1)
+        today.value = LocalDate.of(2026, 12, 19) // the fake repository records payments on 2026-12-19
+        repository.seed(invoice(id = 1, due = due, amount = 100_000), invoice(id = 2, due = due.plusMonths(1), amount = 40_000))
+        val viewModel = InvoiceListViewModel(repository, today)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
+        fun totals() = (viewModel.uiState.value as InvoiceListUiState.Content).totals
+        assertEquals(BigInteger.valueOf(140_000), totals().outstandingCentavos)
+        assertEquals(BigInteger.valueOf(100_000), totals().overdueCentavos)
+
+        repository.markPaid(1)
+
+        assertEquals(BigInteger.valueOf(40_000), totals().outstandingCentavos)
+        assertEquals(BigInteger.ZERO, totals().overdueCentavos)
+        assertEquals(BigInteger.valueOf(100_000), totals().collectedThisMonthCentavos)
+
+        today.value = LocalDate.of(2027, 1, 2) // a new month starts with nothing collected yet
+        assertEquals(BigInteger.ZERO, totals().collectedThisMonthCentavos)
     }
 
     @Test
@@ -99,7 +175,7 @@ class InvoiceListViewModelTest {
         today.value = due
         val viewModel = InvoiceListViewModel(repository, today)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect() }
-        fun overdue() = (viewModel.uiState.value as InvoiceListUiState.Content).overdueCount
+        fun overdue() = (viewModel.uiState.value as InvoiceListUiState.Content).totals.overdueCount
         assertEquals(0, overdue())
 
         today.value = due.plusDays(1)
@@ -163,6 +239,10 @@ class InvoiceListViewModelTest {
         assertEquals(SampleDataStatus.Failed, viewModel.sampleData.value)
     }
 
-    private fun invoice(id: Long, due: LocalDate = LocalDate.of(2027, 1, 15)) =
-        Invoice(id, "INV-00$id", "Client $id", 100_000, due, paidAt = null)
+    private fun invoice(
+        id: Long,
+        due: LocalDate = LocalDate.of(2027, 1, 15),
+        client: String = "Client $id",
+        amount: Long = 100_000,
+    ) = Invoice(id, "INV-00$id", client, amount, due)
 }

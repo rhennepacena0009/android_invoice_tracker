@@ -6,6 +6,14 @@ import java.time.Duration
 import java.time.LocalDate
 import kotlin.random.Random
 
+/** A fictional invoice and the payments recorded against it (amount in centavos, epoch millis). */
+internal data class SampleInvoice(
+    val invoice: InvoiceEntity,
+    val payments: List<SamplePayment>,
+)
+
+internal data class SamplePayment(val amountCentavos: Long, val recordedAtEpochMillis: Long)
+
 /** Deterministic, obviously fictional invoices: same rows on every run for the same day. */
 internal object SampleInvoices {
     const val COUNT = 1_000
@@ -17,21 +25,36 @@ internal object SampleInvoices {
         "Dummy Data Labs", "Prototype Repairs", "Lorem Ipsum Books", "Pretend Plumbing",
     )
 
-    fun generate(clock: Clock, count: Int = COUNT): List<InvoiceEntity> {
+    fun generate(clock: Clock, count: Int = COUNT): List<SampleInvoice> {
         val random = Random(2026)
         val today = LocalDate.now(clock)
         val now = clock.instant()
         return (1..count).map { n ->
             val dueDate = today.plusDays(random.nextLong(-120, 121))
-            val overdueOrPast = dueDate.isBefore(today)
-            val paid = random.nextInt(100) < if (overdueOrPast) 70 else 15
-            InvoiceEntity(
-                invoiceNumber = NUMBER_PREFIX + n.toString().padStart(4, '0'),
-                clientName = clients[random.nextInt(clients.size)],
-                // ₱500.00 to ₱150,000.00, in whole centavos.
-                amountCentavos = random.nextLong(50_000, 15_000_001),
-                dueDateEpochDay = dueDate.toEpochDay(),
-                paidAtEpochMillis = if (paid) now.minus(Duration.ofHours(random.nextLong(1, 24L * 60))).toEpochMilli() else null,
+            // ₱500.00 to ₱150,000.00, in whole centavos.
+            val amount = random.nextLong(50_000, 15_000_001)
+            val roll = random.nextInt(100)
+            val pastDue = dueDate.isBefore(today)
+            val payments = when {
+                // Mostly settled once past due; a few settled early.
+                roll < if (pastDue) 65 else 12 -> listOf(amount)
+                // Some partly paid: one or two payments that leave a balance.
+                roll < if (pastDue) 80 else 25 -> {
+                    val first = amount * random.nextLong(20, 60) / 100
+                    if (random.nextBoolean()) listOf(first) else listOf(first, (amount - first) / 2)
+                }
+                else -> emptyList()
+            }
+            SampleInvoice(
+                invoice = InvoiceEntity(
+                    invoiceNumber = NUMBER_PREFIX + n.toString().padStart(4, '0'),
+                    clientName = clients[random.nextInt(clients.size)],
+                    amountCentavos = amount,
+                    dueDateEpochDay = dueDate.toEpochDay(),
+                ),
+                payments = payments.map {
+                    SamplePayment(it, now.minus(Duration.ofHours(random.nextLong(1, 24L * 60))).toEpochMilli())
+                },
             )
         }
     }

@@ -17,18 +17,22 @@ class SampleInvoicesTest {
     @Test
     fun `generates a thousand rows with unique, already-normalized numbers`() {
         assertEquals(1_000, rows.size)
-        assertEquals(1_000, rows.map { it.invoiceNumber }.toSet().size)
+        assertEquals(1_000, rows.map { it.invoice.invoiceNumber }.toSet().size)
         // The generator writes entities directly, so it must store numbers as the repository would.
-        assertTrue(rows.all { InvoiceNumber.normalize(it.invoiceNumber) == it.invoiceNumber })
+        assertTrue(rows.all { InvoiceNumber.normalize(it.invoice.invoiceNumber) == it.invoice.invoiceNumber })
     }
 
     @Test
-    fun `values are positive amounts, include both statuses, and no payment is in the future`() {
-        assertTrue(rows.all { it.amountCentavos in 50_000..15_000_000 })
-        assertTrue(rows.all { it.clientName.isNotBlank() && it.clientName == it.clientName.trim() })
-        assertTrue(rows.any { it.paidAtEpochMillis == null })
-        assertTrue(rows.any { it.paidAtEpochMillis != null })
-        assertTrue(rows.mapNotNull { it.paidAtEpochMillis }.all { it < now.toEpochMilli() })
+    fun `amounts are positive, payments never exceed them, every status appears, and no payment is in the future`() {
+        assertTrue(rows.all { it.invoice.amountCentavos in 50_000..15_000_000 })
+        assertTrue(rows.all { it.invoice.clientName.isNotBlank() && it.invoice.clientName == it.invoice.clientName.trim() })
+        val payments = rows.flatMap { it.payments }
+        assertTrue(payments.all { it.amountCentavos > 0 && it.recordedAtEpochMillis < now.toEpochMilli() })
+        val paid = rows.map { row -> row.payments.sumOf { it.amountCentavos } to row.invoice.amountCentavos }
+        assertTrue(paid.all { (sum, amount) -> sum <= amount })
+        assertTrue(paid.any { (sum, _) -> sum == 0L }) // unpaid
+        assertTrue(paid.any { (sum, amount) -> sum in 1 until amount }) // partly paid
+        assertTrue(paid.any { (sum, amount) -> sum == amount }) // paid
     }
 
     @Test

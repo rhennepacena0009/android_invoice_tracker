@@ -1,9 +1,11 @@
 package io.github.rhennepacena0009.invoicetracker
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
@@ -26,6 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * The whole app on a real Room database: list → detail → edit → Mark Paid → back to the list.
@@ -48,7 +52,7 @@ class InvoiceFlowTest {
         }.let { (it as SaveResult.Saved).id }
 
         // List → detail
-        compose.waitUntilAtLeastOneExists(hasText("Sample Studio"), TIMEOUT)
+        scrollListTo(hasText("Sample Studio"))
         compose.onNodeWithText("Sample Studio").performClick()
         compose.waitUntilAtLeastOneExists(hasText("INV-100"), TIMEOUT)
 
@@ -70,8 +74,7 @@ class InvoiceFlowTest {
         // Back to the list, which shows the new name and Paid as text
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Invoices"), TIMEOUT)
-        compose.onNodeWithText("Renamed Studio").assertExists()
-        compose.onNodeWithText("Paid").assertExists()
+        scrollListTo(hasText("Renamed Studio") and hasText("Paid"))
     }
 
     @Test
@@ -79,7 +82,7 @@ class InvoiceFlowTest {
         val id = runBlocking {
             repository.create(InvoiceInput("INV-200", "Sample Studio", 250_000, LocalDate.of(2027, 1, 15)))
         }.let { (it as SaveResult.Saved).id }
-        compose.waitUntilAtLeastOneExists(hasText("Sample Studio"), TIMEOUT)
+        scrollListTo(hasText("Sample Studio"))
         compose.onNodeWithText("Sample Studio").performClick()
         compose.waitUntilAtLeastOneExists(hasContentDescription("Edit invoice"), TIMEOUT)
         compose.onNodeWithContentDescription("Edit invoice").performClick()
@@ -102,7 +105,7 @@ class InvoiceFlowTest {
         // Back returns to the paid detail, without a discard question.
         compose.onNodeWithText("Back").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasText("Paid on"), TIMEOUT)
-        compose.onNodeWithText("₱2,500.00").assertExists()
+        compose.onNode(hasText("Paid so far") and hasText("₱2,500.00")).assertExists()
     }
 
     @Test
@@ -118,8 +121,8 @@ class InvoiceFlowTest {
         compose.onNodeWithText("OK").performClick()
         compose.onNodeWithText("Save").performScrollTo().performClick()
 
-        compose.waitUntilAtLeastOneExists(hasText("INV-001"), TIMEOUT)
-        val stored = runBlocking { repository.observeInvoices().first() }.single()
+        scrollListTo(hasText("INV-001"))
+        val stored = runBlocking { repository.observeInvoices(YearMonth.now()).first() }.single()
         assertEquals("INV-001", stored.invoiceNumber)
         assertEquals(250_000L, stored.amountCentavos)
         assertEquals(20, stored.dueDate.dayOfMonth)
@@ -142,6 +145,13 @@ class InvoiceFlowTest {
         compose.onNodeWithText("Discard").performClick()
         compose.waitUntilAtLeastOneExists(hasText("₱2,500.00"), TIMEOUT)
         assertEquals(250_000L, runBlocking { repository.getInvoice(stored.id) }!!.amountCentavos)
+    }
+
+    /** Waits for the list to load, then scrolls it until a row matching [matcher] is on screen. */
+    private fun scrollListTo(matcher: SemanticsMatcher) {
+        compose.waitUntil(TIMEOUT) {
+            runCatching { compose.onNode(hasScrollToIndexAction()).performScrollToNode(matcher) }.isSuccess
+        }
     }
 
     private companion object {

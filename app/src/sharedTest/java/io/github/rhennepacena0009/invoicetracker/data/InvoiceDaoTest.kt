@@ -8,12 +8,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceDao
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceDatabase
 import io.github.rhennepacena0009.invoicetracker.data.local.InvoiceEntity
+import io.github.rhennepacena0009.invoicetracker.data.local.PaymentWrite
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,46 +50,77 @@ class InvoiceDaoTest {
 
         assertNotNull("second insert must be rejected", error)
 
-        val stored = dao.getById(firstId)!!
+        val stored = dao.getById(firstId)!!.invoice
         assertEquals("Sample Studio", stored.clientName)
         assertEquals(250_000L, stored.amountCentavos)
-        assertEquals(1, dao.observeList().first().size)
+        assertEquals(1, dao.observeList(0, Long.MAX_VALUE).first().size)
     }
 
     @Test
-    fun markPaidTwiceKeepsTheFirstTimestamp() = runTest {
-        val id = dao.insert(invoice())
+    fun aPaymentIsRecordedOnlyWithinTheBalanceAndMarkPaidRecordsExactlyTheRest() = runTest {
+        val id = dao.insert(invoice(amount = 250_000))
 
-        assertEquals(1, dao.markPaid(id, nowMillis = 1_000))
-        assertEquals(0, dao.markPaid(id, nowMillis = 2_000))
+        assertEquals(PaymentWrite.Recorded(1, 100_000), dao.recordPayment(id, 100_000, "a", nowMillis = 1_000))
+        assertEquals(PaymentWrite.ExceedsBalance(150_000), dao.recordPayment(id, 150_001, "b", nowMillis = 2_000))
+        assertEquals(PaymentWrite.InvalidAmount, dao.recordPayment(id, 0, "c", nowMillis = 2_000))
+        assertEquals(PaymentWrite.InvalidAmount, dao.recordPayment(id, -5, "d", nowMillis = 2_000))
+        assertEquals(PaymentWrite.Recorded(2, 150_000), dao.recordPayment(id, null, "e", nowMillis = 3_000))
+        assertEquals(PaymentWrite.FullyPaid, dao.recordPayment(id, null, "f", nowMillis = 4_000))
+        assertEquals(PaymentWrite.FullyPaid, dao.recordPayment(id, 1, "g", nowMillis = 4_000))
 
-        assertEquals(1_000L, dao.getById(id)!!.paidAtEpochMillis)
+        val stored = dao.getById(id)!!
+        assertEquals(listOf(100_000L, 150_000L), stored.payments.map { it.amountCentavos })
+        assertEquals(listOf(1_000L, 3_000L), stored.payments.map { it.recordedAtEpochMillis })
     }
 
     @Test
-    fun updatingAnUnpaidInvoiceChangesItsDetails() = runTest {
+    fun repeatingARequestIdReturnsTheFirstPaymentAndStoresNothingNew() = runTest {
+        val id = dao.insert(invoice(amount = 250_000))
+
+        assertEquals(PaymentWrite.Recorded(1, 50_000), dao.recordPayment(id, 50_000, "tap-1", nowMillis = 1_000))
+        assertEquals(PaymentWrite.AlreadyRecorded(1, 50_000), dao.recordPayment(id, 50_000, "tap-1", nowMillis = 1_001))
+
+        assertEquals(1, dao.getById(id)!!.payments.size)
+    }
+
+    @Test
+    fun aPaymentForAMissingInvoiceIsRefused() = runTest {
+        assertEquals(PaymentWrite.InvoiceMissing, dao.recordPayment(42, 100, "x", nowMillis = 1))
+    }
+
+    @Test
+    fun theForeignKeyRejectsAPaymentRowWithoutItsInvoice() {
+        // Room turns foreign keys on; this bypasses the DAO's own check to prove the database enforces it.
+        val error = runCatching {
+            db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO payments (invoiceId, amountCentavos, recordedAtEpochMillis, requestId) VALUES (99, 1, 1, 'orphan')",
+            )
+        }.exceptionOrNull()
+
+        assertTrue("orphan payment must be rejected, got $error", error is SQLiteConstraintException)
+    }
+
+    @Test
+    fun updatingAnInvoiceWithoutPaymentsChangesItsDetails() = runTest {
         val id = dao.insert(invoice(amount = 250_000))
 
         assertEquals(1, dao.updateDetails(id, "INV-001", "Sample Studio", 275_000, dueDateEpochDay = 20_500))
 
-        val stored = dao.getById(id)!!
+        val stored = dao.getById(id)!!.invoice
         assertEquals(275_000L, stored.amountCentavos)
         assertEquals(20_500L, stored.dueDateEpochDay)
-        assertNull(stored.paidAtEpochMillis)
     }
 
     @Test
-    fun updatingAPaidInvoiceChangesNothing() = runTest {
+    fun anyPaymentLocksTheDetails() = runTest {
         val id = dao.insert(invoice(amount = 250_000))
-        dao.markPaid(id, nowMillis = 1_000)
-        val paid = dao.getById(id)!!
+        dao.recordPayment(id, 1, "first", nowMillis = 1_000) // even one centavo
+        val before = dao.getById(id)!!
 
         val changed = dao.updateDetails(id, "INV-002", "Other", 275_000, dueDateEpochDay = 20_500)
 
         assertEquals(0, changed)
-        assertEquals(paid, dao.getById(id))
-        assertEquals(250_000L, paid.amountCentavos)
-        assertEquals(1_000L, paid.paidAtEpochMillis)
+        assertEquals(before, dao.getById(id))
     }
 
     @Test
@@ -97,16 +129,19 @@ class InvoiceDaoTest {
     }
 
     @Test
-    fun listIsOrderedByDueDateThenIdAndReportsPaidState() = runTest {
+    fun listIsOrderedByDueDateThenIdAndSumsPaymentsInsideAndOutsideTheWindow() = runTest {
         val late = dao.insert(invoice(number = "INV-003", dueDateEpochDay = 20_010))
         val earlyA = dao.insert(invoice(number = "INV-001", dueDateEpochDay = 20_000))
         val earlyB = dao.insert(invoice(number = "INV-002", dueDateEpochDay = 20_000))
-        dao.markPaid(earlyB, nowMillis = 5)
+        dao.recordPayment(earlyB, 100_000, "before-window", nowMillis = 99)
+        dao.recordPayment(earlyB, 50_000, "window-start", nowMillis = 100)
+        dao.recordPayment(late, 7, "window-end", nowMillis = 200) // the window is [100, 200)
 
-        val rows = dao.observeList().first()
+        val rows = dao.observeList(fromMillis = 100, untilMillis = 200).first()
 
         assertEquals(listOf(earlyA, earlyB, late), rows.map { it.id })
-        assertEquals(listOf(false, true, false), rows.map { it.isPaid })
+        assertEquals(listOf(0L, 150_000L, 7L), rows.map { it.paidCentavos })
+        assertEquals(listOf(0L, 50_000L, 0L), rows.map { it.paidInWindowCentavos })
     }
 
     private fun invoice(

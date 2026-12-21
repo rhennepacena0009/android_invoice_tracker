@@ -3,6 +3,7 @@ package io.github.rhennepacena0009.invoicetracker.ui
 import io.github.rhennepacena0009.invoicetracker.model.AmountError
 import io.github.rhennepacena0009.invoicetracker.model.ClientNameError
 import io.github.rhennepacena0009.invoicetracker.model.Invoice
+import io.github.rhennepacena0009.invoicetracker.model.Payment
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormFields
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceInput
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceNumberError
@@ -41,7 +42,7 @@ class InvoiceEditorViewModelTest {
         val stored = repository.stored(1)!!
         assertEquals("INV-001", stored.invoiceNumber)
         assertEquals(250_000L, stored.amountCentavos)
-        assertNull(stored.paidAt)
+        assertTrue(stored.payments.isEmpty())
     }
 
     @Test
@@ -185,12 +186,21 @@ class InvoiceEditorViewModelTest {
         repository.seed(invoice(id = 5, paidAt = Instant.parse("2026-12-19T03:00:00Z")))
         val viewModel = InvoiceEditorViewModel(invoiceId = 5, repository)
 
-        assertEquals(EditorLoadState.AlreadyPaid, viewModel.uiState.value.loadState)
+        assertEquals(EditorLoadState.Locked, viewModel.uiState.value.loadState)
         viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
         assertEquals(0, repository.writeCount)
 
         viewModel.onEvent(InvoiceEditorEvent.BackClicked)
         assertTrue(viewModel.uiState.value.isFinished)
+    }
+
+    @Test
+    fun `a partly paid invoice is locked too`() = runTest {
+        repository.seed(invoice(id = 5, amount = 250_000))
+        repository.recordPayment(5, 1_000)
+        val viewModel = InvoiceEditorViewModel(invoiceId = 5, repository)
+
+        assertEquals(EditorLoadState.Locked, viewModel.uiState.value.loadState)
     }
 
     @Test
@@ -204,7 +214,7 @@ class InvoiceEditorViewModelTest {
         viewModel.onEvent(InvoiceEditorEvent.SaveClicked)
 
         val rejected = viewModel.uiState.value
-        assertTrue(rejected.rejectedAsPaid)
+        assertTrue(rejected.rejectedAsLocked)
         assertFalse(rejected.isSaving)
         assertFalse(rejected.isFinished)
         assertEquals("2750", rejected.fields.amount)
@@ -285,5 +295,5 @@ class InvoiceEditorViewModelTest {
         number: String = "INV-00$id",
         amount: Long = 250_000,
         paidAt: Instant? = null,
-    ) = Invoice(id, number, "Sample Studio", amount, due, paidAt)
+    ) = Invoice(id, number, "Sample Studio", amount, due, payments = listOfNotNull(paidAt?.let { Payment(1, amount, it) }))
 }

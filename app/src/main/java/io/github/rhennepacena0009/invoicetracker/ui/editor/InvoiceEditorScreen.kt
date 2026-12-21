@@ -113,8 +113,8 @@ fun InvoiceEditorScreen(
                     onAction = { onEvent(InvoiceEditorEvent.BackClicked) },
                     modifier = Modifier.align(Alignment.Center),
                 )
-                EditorLoadState.AlreadyPaid -> StatusMessage(
-                    title = stringResource(R.string.invoice_paid_read_only),
+                EditorLoadState.Locked -> StatusMessage(
+                    title = stringResource(R.string.invoice_locked_read_only),
                     icon = R.drawable.ic_lock,
                     actionLabel = stringResource(R.string.action_back),
                     onAction = { onEvent(InvoiceEditorEvent.BackClicked) },
@@ -154,7 +154,7 @@ fun InvoiceEditorScreen(
 private fun InvoiceForm(state: InvoiceEditorUiState, onEvent: (InvoiceEditorEvent) -> Unit) {
     val fields = state.fields
     val errors = state.errors
-    val enabled = !state.isSaving && !state.isSaved && !state.rejectedAsPaid
+    val enabled = !state.isSaving && !state.isSaved && !state.rejectedAsLocked
 
     Column(
         modifier = Modifier
@@ -226,9 +226,9 @@ private fun InvoiceForm(state: InvoiceEditorUiState, onEvent: (InvoiceEditorEven
             )
         }
 
-        if (state.rejectedAsPaid) {
+        if (state.rejectedAsLocked) {
             Text(
-                text = stringResource(R.string.save_rejected_paid),
+                text = stringResource(R.string.save_rejected_locked),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

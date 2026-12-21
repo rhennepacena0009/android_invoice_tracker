@@ -89,10 +89,10 @@ class InvoiceEditorScreenTest {
     }
 
     @Test
-    fun `an already paid invoice shows the reason and a way back instead of a form`() {
-        val events = render(InvoiceEditorUiState(isEditing = true, loadState = EditorLoadState.AlreadyPaid))
+    fun `a locked invoice shows the reason and a way back instead of a form`() {
+        val events = render(InvoiceEditorUiState(isEditing = true, loadState = EditorLoadState.Locked))
 
-        compose.onNodeWithText("This invoice is paid and can’t be edited").assertIsDisplayed()
+        compose.onNodeWithText("This invoice has a recorded payment, so it can’t be edited").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
         compose.onNodeWithText("Save").assertDoesNotExist()
         compose.onNodeWithText("Back").performClick()
@@ -102,7 +102,7 @@ class InvoiceEditorScreenTest {
 
     @Test
     fun `a draft rejected as paid stays visible, explains why, and offers only a way back`() {
-        val events = render(InvoiceEditorUiState(isEditing = true, fields = filled.copy(amount = "2750"), rejectedAsPaid = true))
+        val events = render(InvoiceEditorUiState(isEditing = true, fields = filled.copy(amount = "2750"), rejectedAsLocked = true))
 
         compose.onNodeWithText("2750").assertIsNotEnabled()
         compose.onNodeWithText("Your changes weren't saved.", substring = true).performScrollTo().assertIsDisplayed()

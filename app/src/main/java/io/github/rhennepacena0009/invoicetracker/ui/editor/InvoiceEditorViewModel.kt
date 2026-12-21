@@ -22,7 +22,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-enum class EditorLoadState { Loading, Ready, NotFound, AlreadyPaid, Failed }
+/** [Locked]: the invoice has a recorded payment, so its details can no longer be edited. */
+enum class EditorLoadState { Loading, Ready, NotFound, Locked, Failed }
 
 data class InvoiceEditorUiState(
     val isEditing: Boolean,
@@ -33,8 +34,8 @@ data class InvoiceEditorUiState(
     /** Stored. The screen stays open just long enough to show it. */
     val isSaved: Boolean = false,
     val saveFailed: Boolean = false,
-    /** The invoice was paid while this draft was open. The draft stays visible but can't be changed or saved. */
-    val rejectedAsPaid: Boolean = false,
+    /** A payment was recorded while this draft was open. The draft stays visible but can't be changed or saved. */
+    val rejectedAsLocked: Boolean = false,
     val showDiscardDialog: Boolean = false,
     /** True once the screen should close: after a save has been shown, or after leaving without changes. */
     val isFinished: Boolean = false,
@@ -43,7 +44,7 @@ data class InvoiceEditorUiState(
 ) {
     /** False once rejected as paid: those changes can no longer be saved, so there is no choice to offer. */
     val hasUnsavedChanges: Boolean
-        get() = loadState == EditorLoadState.Ready && !rejectedAsPaid && !isSaved && fields != initialFields
+        get() = loadState == EditorLoadState.Ready && !rejectedAsLocked && !isSaved && fields != initialFields
 }
 
 sealed interface InvoiceEditorEvent {
@@ -129,8 +130,8 @@ class InvoiceEditorViewModel(
                 state.update { it.copy(loadState = EditorLoadState.NotFound) }
                 return@launch
             }
-            if (invoice.isPaid) {
-                state.update { it.copy(loadState = EditorLoadState.AlreadyPaid) }
+            if (invoice.isLocked) {
+                state.update { it.copy(loadState = EditorLoadState.Locked) }
                 return@launch
             }
             val fields = InvoiceFormFields(
@@ -148,14 +149,14 @@ class InvoiceEditorViewModel(
         clearError: (InvoiceFormErrors) -> InvoiceFormErrors,
     ) {
         state.update {
-            if (it.isSaving || it.isSaved || it.rejectedAsPaid) it
+            if (it.isSaving || it.isSaved || it.rejectedAsLocked) it
             else it.copy(fields = change(it.fields), errors = clearError(it.errors), saveFailed = false)
         }
     }
 
     private fun save() {
         val current = state.value
-        if (current.isSaving || current.isSaved || current.rejectedAsPaid || current.loadState != EditorLoadState.Ready) return
+        if (current.isSaving || current.isSaved || current.rejectedAsLocked || current.loadState != EditorLoadState.Ready) return
 
         val input = when (val validation = InvoiceFormValidator.validate(current.fields)) {
             is FormValidation.Invalid -> {
@@ -183,7 +184,7 @@ class InvoiceEditorViewModel(
                         isSaving = false,
                         errors = it.errors.copy(invoiceNumber = InvoiceNumberError.Duplicate),
                     )
-                    SaveResult.AlreadyPaid -> it.copy(isSaving = false, rejectedAsPaid = true)
+                    SaveResult.Locked -> it.copy(isSaving = false, rejectedAsLocked = true)
                     SaveResult.NotFound -> it.copy(isSaving = false, loadState = EditorLoadState.NotFound)
                 }
             }

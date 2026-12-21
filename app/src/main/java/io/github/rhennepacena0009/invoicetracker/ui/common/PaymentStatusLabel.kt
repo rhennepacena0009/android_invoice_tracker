@@ -1,5 +1,6 @@
 package io.github.rhennepacena0009.invoicetracker.ui.common
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -23,7 +24,7 @@ import io.github.rhennepacena0009.invoicetracker.ui.theme.appColors
 
 /**
  * Status is always spelled out in text; color only reinforces it. Unpaid and Overdue still need
- * action, so they get a filled label; Paid is done and stays quiet.
+ * action, so they get a filled label; Partly paid is outlined; Paid is done and stays quiet.
  */
 @Composable
 fun PaymentStatusLabel(status: PaymentStatus, modifier: Modifier = Modifier) {
@@ -38,6 +39,20 @@ fun PaymentStatusLabel(status: PaymentStatus, modifier: Modifier = Modifier) {
             val iconSize = with(LocalDensity.current) { 16.sp.toDp() }
             Icon(painterResource(R.drawable.ic_check), contentDescription = null, Modifier.size(iconSize), tint = colors.paid)
             Text(stringResource(R.string.status_paid), color = colors.paid, style = MaterialTheme.typography.labelLarge)
+        }
+        // Some money is in, so it is drawn in the paid color, but outlined: it isn't done yet.
+        PaymentStatus.PartiallyPaid -> Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.small,
+            color = Color.Transparent,
+            contentColor = colors.paid,
+            border = BorderStroke(1.dp, colors.paid),
+        ) {
+            Text(
+                text = stringResource(R.string.status_partially_paid),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp),
+            )
         }
         PaymentStatus.Unpaid -> FilledLabel(
             text = stringResource(R.string.status_unpaid),
