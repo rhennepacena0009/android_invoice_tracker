@@ -344,11 +344,13 @@ Method for the pending check (on a phone, not an emulator):
 
 ## Demo video
 
-A 71-second silent walkthrough with captions, recorded on the Galaxy A71 from session 2 above:
-the list and its totals, creating `DEMO-001`, a ₱5,000.00 partial payment, Mark paid with the
-history and the edit lock, the offline force-stop and cold restart, and the final totals. Typing is
-cut out; nothing else is staged. All records in it are fictional. The video is not in this
-repository yet.
+[![Three frames from the demo: the list, a partly paid invoice, and the list after an offline restart](docs/demo/poster.png)](docs/demo/portfolio-demo.mp4)
+
+**[Watch the 71-second demo (MP4, 1.2 MB)](docs/demo/portfolio-demo.mp4)**: a silent, captioned
+walkthrough recorded on the Galaxy A71 in session 2 above. It shows the list and its totals,
+creating `DEMO-001`, a ₱5,000.00 partial payment, Mark paid with the history and the edit lock,
+the offline force-stop and cold restart, and the final totals. Typing is cut out; nothing else is
+staged. All records in it are fictional, and the clock and notification icons are covered.
 
 ## Checkout on an exFAT drive (macOS)
 
