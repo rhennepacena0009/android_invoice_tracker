@@ -236,9 +236,8 @@ result.
 ## Tests
 
 `./gradlew testDebugUnitTest` runs **202 tests** (JVM and Robolectric). Last run: 2026-12-22
-on macOS: all passed, and `lintDebug` reported no issues. The last CI run recorded here, 50811249116
-on commit `62742d9`, passed with the 199 tests of that commit (tests, lint and debug build); see the
-Actions tab for later runs.
+on macOS: all passed, and `lintDebug` reported no issues. CI run 51024031801 on commit `358d257`
+passed (tests, lint and debug build).
 
 | Area | What is covered |
 |---|---|
