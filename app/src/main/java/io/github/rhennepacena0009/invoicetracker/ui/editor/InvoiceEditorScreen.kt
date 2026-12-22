@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -61,7 +62,9 @@ import io.github.rhennepacena0009.invoicetracker.model.ClientNameError
 import io.github.rhennepacena0009.invoicetracker.model.DueDateError
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormErrors
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormFields
+import io.github.rhennepacena0009.invoicetracker.model.InvoiceNumber
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceNumberError
+import io.github.rhennepacena0009.invoicetracker.model.MaxClientNameLength
 import io.github.rhennepacena0009.invoicetracker.ui.common.BackTopAppBar
 import io.github.rhennepacena0009.invoicetracker.ui.common.CenteredContent
 import io.github.rhennepacena0009.invoicetracker.ui.common.MaxSheetWidth
@@ -174,7 +177,7 @@ private fun InvoiceForm(state: InvoiceEditorUiState, onEvent: (InvoiceEditorEven
                     onValueChange = { onEvent(InvoiceEditorEvent.InvoiceNumberChanged(it)) },
                     label = { Text(stringResource(R.string.field_invoice_number)) },
                     isError = errors.invoiceNumber != null,
-                    supportingText = errors.invoiceNumber?.let { { Text(stringResource(it.messageRes())) } },
+                    supportingText = errors.invoiceNumber?.let { { Text(it.message()) } },
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
                     colors = formFieldColors(),
@@ -187,7 +190,7 @@ private fun InvoiceForm(state: InvoiceEditorUiState, onEvent: (InvoiceEditorEven
                     onValueChange = { onEvent(InvoiceEditorEvent.ClientNameChanged(it)) },
                     label = { Text(stringResource(R.string.field_client_name)) },
                     isError = errors.clientName != null,
-                    supportingText = errors.clientName?.let { { Text(stringResource(it.messageRes())) } },
+                    supportingText = errors.clientName?.let { { Text(it.message()) } },
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
                     colors = formFieldColors(),
@@ -347,14 +350,22 @@ private fun DueDateField(
     }
 }
 
-private fun InvoiceNumberError.messageRes() = when (this) {
-    InvoiceNumberError.Required -> R.string.error_invoice_number_required
-    InvoiceNumberError.Duplicate -> R.string.error_invoice_number_duplicate
+@Composable
+private fun InvoiceNumberError.message(): String = when (this) {
+    InvoiceNumberError.Required -> stringResource(R.string.error_invoice_number_required)
+    InvoiceNumberError.TooLong -> tooLongMessage(InvoiceNumber.MaxLength)
+    InvoiceNumberError.Duplicate -> stringResource(R.string.error_invoice_number_duplicate)
 }
 
-private fun ClientNameError.messageRes() = when (this) {
-    ClientNameError.Required -> R.string.error_client_name_required
+@Composable
+private fun ClientNameError.message(): String = when (this) {
+    ClientNameError.Required -> stringResource(R.string.error_client_name_required)
+    ClientNameError.TooLong -> tooLongMessage(MaxClientNameLength)
 }
+
+@Composable
+private fun tooLongMessage(maxLength: Int): String =
+    pluralStringResource(R.plurals.error_text_too_long, maxLength, maxLength)
 
 private fun AmountError.messageRes() = when (this) {
     AmountError.Required -> R.string.error_amount_required

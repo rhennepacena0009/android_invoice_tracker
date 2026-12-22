@@ -9,7 +9,7 @@ Recording a payment only updates the records on the phone; it does not move mone
 sync, analytics, PDFs, invoice delivery, deletes, and multiple currencies are out of scope. Mistakes
 are corrected by appending, never by editing history: a payment is reversed, an invoice is voided.
 
-> **Status (v1.2, Safety and Corrections):** 199 JVM and Robolectric tests pass, lint reports no
+> **Status (v1.2, Safety and Corrections):** 202 JVM and Robolectric tests pass, lint reports no
 > issues, and CI passes on the latest commit. The app has been run by hand on one physical phone, a
 > Samsung Galaxy A71 on Android 13, including an offline force-stop and restart; see
 > [Real-device verification](#real-device-verification) for exactly what was checked there, and
@@ -40,7 +40,7 @@ Launch → Invoice list (totals, search, filters, sort)
 | Invoice list | **Outstanding** total and count, **Overdue** (a part of outstanding), and **Collected this month**. Search by invoice number or client. Filters: All, Unpaid, Overdue, Paid, each with a count. Sort by due date (grouped by month), amount due, client, or recently added. Each row shows the balance still owed and a text status: Unpaid, Partly paid, Overdue, Paid, or Void (struck through, listed only under All, left out of every total). Loading, empty, no-match, and retryable error states. |
 | Invoice detail | A receipt with the total, paid so far, and balance due (or the paid date), plus the full payment history. **Mark paid** records exactly the remaining balance. **Record partial payment** accepts any amount up to the balance. Both can note how it was paid (Cash, GCash, Maya, Bank transfer, Cheque, Other), a reference number and a note. **Reverse** marks a mistaken payment as reversed, with a reason. **Void invoice** (⋮ menu) takes an unpaid invoice out of the totals, with a reason. |
 | Backup and restore | Saves every invoice, payment, reversal and void to one file the user picks (Storage Access Framework), with an optional password. Restores from such a file after showing what it holds, and keeps what was on the phone so the last restore can be undone. |
-| Add/Edit invoice | One form with an error under each field. Save turns into a check once stored; a failed save keeps every entry; leaving with unsaved changes asks first. Once any payment exists, the invoice's details are locked. |
+| Add/Edit invoice | One form with an error under each field, checked on Save. All four fields are required. Invoice numbers are trimmed, upper-cased and unique, up to 30 characters; client names go up to 100. Text over a limit is reported, never cut short. Save turns into a check once stored; a failed save keeps every entry; leaving with unsaved changes asks first. Once any payment exists, the invoice's details are locked. |
 
 Phones show one screen at a time. Wide windows show the list and the selected invoice side by side.
 
@@ -235,9 +235,10 @@ result.
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs **199 tests** (JVM and Robolectric). Last run: 2026-12-21
-on macOS: all passed, and `lintDebug` reported no issues. CI run 50811249116 on commit `62742d9`
-passed (tests, lint and debug build).
+`./gradlew testDebugUnitTest` runs **202 tests** (JVM and Robolectric). Last run: 2026-12-22
+on macOS: all passed, and `lintDebug` reported no issues. The last CI run recorded here, 50811249116
+on commit `62742d9`, passed with the 199 tests of that commit (tests, lint and debug build); see the
+Actions tab for later runs.
 
 | Area | What is covered |
 |---|---|

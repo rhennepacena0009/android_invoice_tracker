@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import io.github.rhennepacena0009.invoicetracker.model.ClientNameError
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormErrors
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceFormFields
 import io.github.rhennepacena0009.invoicetracker.model.InvoiceNumberError
@@ -41,6 +42,20 @@ class InvoiceEditorScreenTest {
         render(InvoiceEditorUiState(isEditing = false, fields = filled, errors = InvoiceFormErrors(invoiceNumber = InvoiceNumberError.Duplicate)))
 
         compose.onNodeWithText("Another invoice already uses this number.").assertIsDisplayed()
+    }
+
+    @Test
+    fun `too-long errors name the limit under each field`() {
+        render(
+            InvoiceEditorUiState(
+                isEditing = false,
+                fields = filled,
+                errors = InvoiceFormErrors(invoiceNumber = InvoiceNumberError.TooLong, clientName = ClientNameError.TooLong),
+            ),
+        )
+
+        compose.onNodeWithText("Use at most 30 characters.").assertIsDisplayed()
+        compose.onNodeWithText("Use at most 100 characters.").assertIsDisplayed()
     }
 
     @Test

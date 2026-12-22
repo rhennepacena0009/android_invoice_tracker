@@ -10,8 +10,11 @@ data class InvoiceFormFields(
     val dueDate: LocalDate? = null,
 )
 
-enum class InvoiceNumberError { Required, Duplicate }
-enum class ClientNameError { Required }
+/** The longest client name the form accepts, counted after trimming, as it would be stored. */
+const val MaxClientNameLength = 100
+
+enum class InvoiceNumberError { Required, TooLong, Duplicate }
+enum class ClientNameError { Required, TooLong }
 enum class AmountError { Required, InvalidFormat, TooManyDecimals, NotPositive, TooLarge }
 enum class DueDateError { Required }
 
@@ -39,8 +42,17 @@ object InvoiceFormValidator {
         val amount = AmountParser.parse(fields.amount)
 
         val errors = InvoiceFormErrors(
-            invoiceNumber = if (number.isEmpty()) InvoiceNumberError.Required else null,
-            clientName = if (client.isEmpty()) ClientNameError.Required else null,
+            // Too long is reported, never cut short: a shortened number could silently become a different one.
+            invoiceNumber = when {
+                number.isEmpty() -> InvoiceNumberError.Required
+                number.length > InvoiceNumber.MaxLength -> InvoiceNumberError.TooLong
+                else -> null
+            },
+            clientName = when {
+                client.isEmpty() -> ClientNameError.Required
+                client.length > MaxClientNameLength -> ClientNameError.TooLong
+                else -> null
+            },
             amount = when (amount) {
                 is AmountParseResult.Valid -> null
                 AmountParseResult.Blank -> AmountError.Required

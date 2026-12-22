@@ -74,7 +74,7 @@ reversals stay on record.
 
 ## Regression tests
 
-These run against real SQLite through Robolectric, and all of them pass in the current 199-test
+These run against real SQLite through Robolectric, and all of them pass with the rest of the
 suite. CI run 50811249116 on `62742d9` was green.
 
 | Test | What it pins down |

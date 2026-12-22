@@ -91,6 +91,10 @@
     <string name="error_invoice_number_required">Enter an invoice number.</string>
     <string name="error_invoice_number_duplicate">Another invoice already uses this number.</string>
     <string name="error_client_name_required">Enter the client\'s name.</string>
+    <plurals name="error_text_too_long">
+        <item quantity="one">Use at most %1$d character.</item>
+        <item quantity="other">Use at most %1$d characters.</item>
+    </plurals>
     <string name="error_amount_required">Enter an amount.</string>
     <string name="error_amount_format">Use digits with an optional period, like 2500.50. No commas, signs or letters.</string>
     <string name="error_amount_decimals">Use at most two decimal places.</string>
