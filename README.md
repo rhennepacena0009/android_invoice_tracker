@@ -229,15 +229,13 @@ Run them only on an emulator or phone whose debug app holds nothing you need. Th
 `.github/workflows/android.yml` runs on pushes to `main` and on pull requests, from a clean checkout.
 It sets up JDK 21 and the Android SDK, installs platform 37.2, then runs
 `./gradlew testDebugUnitTest lintDebug assembleDebug`. Any failure fails the job and uploads the
-reports. It reads no secrets and signs nothing. First passing run: 2026-12-21, on commit `2000366`
-(tests, lint and debug build in about 3.5 minutes). See the repository's Actions tab for the latest
+reports. It reads no secrets and signs nothing. See the repository's Actions tab for the latest
 result.
 
 ## Tests
 
 `./gradlew testDebugUnitTest` runs **202 tests** (JVM and Robolectric). Last run: 2026-12-22
-on macOS: all passed, and `lintDebug` reported no issues. CI run 51024031801 on commit `358d257`
-passed (tests, lint and debug build).
+on macOS: all passed, and `lintDebug` reported no issues.
 
 | Area | What is covered |
 |---|---|
@@ -260,15 +258,15 @@ Two hand-run sessions on one phone, both on 2026-12-21. The device tests
 | Device | Samsung Galaxy A71 (SM-A715F), Android 13 (API 33), One UI 5.1 |
 |---|---|
 
-**1. Payment lifecycle, debug build (commit `517c374`).** Through the UI: create an invoice for
+**1. Payment lifecycle, debug build (commit `cef9a48`).** Through the UI: create an invoice for
 ₱15,000.00, record a ₱5,000.00 GCash payment, Mark paid (₱10,000.00), reverse both payments with a
 reason, then void the invoice with a reason. Balances, statuses and the history updated at each step.
 The phone's network was on, so this was not an offline test. The session found two bugs, both fixed
-in `62742d9` and checked again on the phone: the keyboard opened by itself when the list came back,
+in `233df8f` and checked again on the phone: the keyboard opened by itself when the list came back,
 and the New invoice button had no name for screen readers. Its recording shows real records on the
 list, so it is private and not published.
 
-**2. Offline persistence, benchmark build (commit `62742d9`).** The `benchmark` variant
+**2. Offline persistence, benchmark build (commit `233df8f`).** The `benchmark` variant
 (`1.2.0-benchmark`, minified, debug-signed) installs as a separate app with its own empty database,
 so the existing debug install and its data were not touched (its install and update times were the
 same before and after). Only fictional records were used. Driven over adb (UI taps and typed text)

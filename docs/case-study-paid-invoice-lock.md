@@ -5,7 +5,7 @@ fixed in the database instead of the UI, and how the fix grew into today's payme
 
 ## The problem
 
-In the first version (slices 3 and 4, commits `0f7bcfc` and `f99f496`), an invoice stored its
+In the first version (slices 3 and 4, commits `d56d1f9` and `2f02c7c`), an invoice stored its
 payment as one nullable column, `paidAtEpochMillis`. The detail screen always showed an Edit
 button, and the editor saved with:
 
@@ -26,7 +26,7 @@ the second pane on a wide screen or a form left open, could still save *after* i
 
 ## The fix: make the rule part of the write
 
-Commit `fa65852` put the condition into the statement itself:
+Commit `3139316` put the condition into the statement itself:
 
 ```sql
 WHERE id = :id AND paidAtEpochMillis IS NULL
@@ -43,7 +43,7 @@ it is gone, `AlreadyPaid` if it is locked. The UI then reacts:
 
 ## From one column to a payment ledger
 
-v1.1 (`f40b414`) replaced `paidAtEpochMillis` with an append-only `payments` table, to support
+v1.1 (`f701448`) replaced `paidAtEpochMillis` with an append-only `payments` table, to support
 partial payments:
 
 - **Migration.** `MIGRATION_1_2` turns each paid v1 invoice into one payment of the full amount at
@@ -55,7 +55,7 @@ partial payments:
   paid records exactly the remainder, worked out inside that transaction. A unique `requestId`
   makes a retried tap return the first payment instead of adding a second.
 
-v1.2 (`294908b`) added corrections without rewriting history:
+v1.2 (`8688d4a`) added corrections without rewriting history:
 
 - **Reversals.** A mistaken payment is reversed by appending a `payment_reversals` row with a
   reason. The payment stays visible in the history, struck through.
@@ -75,7 +75,7 @@ reversals stay on record.
 ## Regression tests
 
 These run against real SQLite through Robolectric, and all of them pass with the rest of the
-suite. CI run 50811249116 on `62742d9` was green.
+suite.
 
 | Test | What it pins down |
 |---|---|
@@ -91,7 +91,7 @@ suite. CI run 50811249116 on `62742d9` was green.
 The Room and migration tests live in `src/sharedTest` and can also run on a device. That run hasn't
 happened yet, because the device runner clears the debug app's data.
 
-On a real phone (Samsung Galaxy A71, Android 13, benchmark build of `62742d9`), recording a partial
+On a real phone (Samsung Galaxy A71, Android 13, benchmark build of `233df8f`), recording a partial
 payment removed the Edit button and showed "Details are locked because a payment has been recorded".
 Paid status and both payments survived a force-stop and a cold restart in airplane mode.
 
